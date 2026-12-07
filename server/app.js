@@ -4,8 +4,10 @@ import {User,Website,WebsiteSetting,SeoAudit,SeoIssue,AutomationJob,SystemLog,We
 import connectorRoutes from './integrations/website-connectors/routes.js';
 import {connectToDatabase} from './database.js';
 import adminSystemRoutes from './routes/admin-system.js';
+import seoRoutes from './routes/seo.js';
 export function createApp({databaseConnector=connectToDatabase}={}){const app=express();app.use(helmet());app.use(cors({origin:(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(','),credentials:false}));app.use(express.json({limit:'32kb'}));app.use('/api',rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));app.use('/api',async(req,res,next)=>{try{await databaseConnector();next();}catch(error){next(error);}});
 app.use('/api',connectorRoutes);
+app.use('/api',seoRoutes);
 app.use('/api/admin/system',adminSystemRoutes);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:true,legacyHeaders:false});const emailSchema=z.string().email().max(254);const passwordSchema=z.string().min(10).max(128);
 const tokenFor=u=>jwt.sign({sub:u._id,role:u.role},process.env.JWT_SECRET,{expiresIn:process.env.JWT_EXPIRES_IN||'7d'});const publicUser=u=>({id:u._id,name:u.name,email:u.email,role:u.role});
