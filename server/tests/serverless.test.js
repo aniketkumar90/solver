@@ -49,3 +49,16 @@ test('Mongo connection manager shares concurrent connection work and reuses the 
 test('Mongo connection manager retries after a failed connection attempt',async()=>{
   let connectCalls=0;const connection={readyState:0};const fakeMongoose={connection,async connect(){connectCalls++;if(connectCalls===1)throw new Error('connection failed');connection.readyState=1;return this;}};const connect=createMongoConnectionManager({mongooseInstance:fakeMongoose,getUri:()=> 'mongodb://test.invalid/solver'});await assert.rejects(connect());assert.equal(await connect(),connection);assert.equal(connectCalls,2);
 });
+
+test('Vercel trusts exactly one platform proxy hop while local development keeps proxy headers untrusted',()=>{
+  const oldVercel=process.env.VERCEL;
+  try{process.env.VERCEL='1';assert.equal(createApp({databaseConnector:async()=>({readyState:1})}).get('trust proxy'),1);process.env.VERCEL='0';assert.equal(createApp({databaseConnector:async()=>({readyState:1})}).get('trust proxy'),false);}
+  finally{if(oldVercel===undefined)delete process.env.VERCEL;else process.env.VERCEL=oldVercel;}
+});
+
+test('Vercel rate limiting accepts the platform forwarded client header without proxy warnings',async t=>{
+  const oldVercel=process.env.VERCEL,oldError=console.error;process.env.VERCEL='1';const errors=[];console.error=(...args)=>errors.push(args.join(' '));const app=createApp({databaseConnector:async()=>({readyState:1})});
+  t.after(()=>{console.error=oldError;if(oldVercel===undefined)delete process.env.VERCEL;else process.env.VERCEL=oldVercel;});
+  await withServer(app,async base=>{const response=await fetch(`${base}/api/health`,{headers:{'x-forwarded-for':'203.0.113.10'}});assert.equal(response.status,200);});
+  assert.equal(errors.some(message=>message.includes('X-Forwarded-For')),false);
+});

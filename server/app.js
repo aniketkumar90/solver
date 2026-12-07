@@ -5,7 +5,8 @@ import connectorRoutes from './integrations/website-connectors/routes.js';
 import {connectToDatabase} from './database.js';
 import adminSystemRoutes from './routes/admin-system.js';
 import seoRoutes from './routes/seo.js';
-export function createApp({databaseConnector=connectToDatabase}={}){const app=express();app.use(helmet());app.use(cors({origin:(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(','),credentials:false}));app.use(express.json({limit:'32kb'}));app.use('/api',rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));app.use('/api',async(req,res,next)=>{try{await databaseConnector();next();}catch(error){next(error);}});
+// Vercel overwrites X-Forwarded-For; trust one platform hop only in its runtime.
+export function createApp({databaseConnector=connectToDatabase}={}){const app=express();if(process.env.VERCEL==='1')app.set('trust proxy',1);app.use(helmet());app.use(cors({origin:(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(','),credentials:false}));app.use(express.json({limit:'32kb'}));app.use('/api',rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));app.use('/api',async(req,res,next)=>{try{await databaseConnector();next();}catch(error){next(error);}});
 app.use('/api',connectorRoutes);
 app.use('/api',seoRoutes);
 app.use('/api/admin/system',adminSystemRoutes);
