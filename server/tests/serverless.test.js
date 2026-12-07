@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+import {User} from '../models/index.js';
 import {createMongoConnectionManager} from '../database.js';
 import {createApp} from '../app.js';
 import serverlessApp from '../index.js';
@@ -14,6 +16,29 @@ test('reusable app preserves API health route and authenticates protected routes
   let connects=0;const app=createApp({databaseConnector:async()=>{connects++;return{readyState:1}}});
   await withServer(app,async base=>{const health=await fetch(`${base}/api/health`);assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok',database:'disconnected'});const protectedResponse=await fetch(`${base}/api/auth/me`);assert.equal(protectedResponse.status,401);assert.deepEqual(await protectedResponse.json(),{error:'Authentication required'});});
   assert.equal(connects,2);
+});
+
+test('website creation returns sanitized 4xx errors for loopback and private SSRF targets',async t=>{
+  const previousSecret=process.env.JWT_SECRET;
+  const previousFindById=User.findById;
+  const testSecret='phase2-route-regression-secret';
+  const userId=new mongoose.Types.ObjectId();
+  process.env.JWT_SECRET=testSecret;
+  User.findById=()=>({select:async()=>({_id:userId,name:'Test Manager',email:'manager@example.test',role:'website_manager',status:'active'})});
+  t.after(()=>{User.findById=previousFindById;if(previousSecret===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=previousSecret;});
+  const token=jwt.sign({sub:String(userId),role:'website_manager'},testSecret,{expiresIn:'1m'});
+  const app=createApp({databaseConnector:async()=>({readyState:1})});
+  const targets=['http://localhost/','http://127.0.0.1/','http://10.1.2.3/','http://169.254.169.254/latest/meta-data/','http://[::1]/'];
+  await withServer(app,async base=>{
+    for(const url of targets){
+      const response=await fetch(`${base}/api/websites`,{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({name:'SSRF regression',url})});
+      const data=await response.json();
+      assert.equal(response.status,400,url);
+      assert.deepEqual(data,{error:'Local and private network destinations are blocked.',code:'PRIVATE_ADDRESS'});
+      assert.equal(JSON.stringify(data).includes(url),false);
+      assert.equal(Object.hasOwn(data,'stack'),false);
+    }
+  });
 });
 
 test('Mongo connection manager shares concurrent connection work and reuses the connected Mongoose connection',async()=>{
