@@ -357,3 +357,42 @@ The complete existing-website management workflow is implemented locally. Active
 4. Frontend tests validate source-level UI contracts; no browser automation was run. All live website checks in tests use mocked HTTP responses.
 
 **Delivery state:** local only; no commit, push, deployment, environment-variable change, MongoDB connection/migration, production data modification, or external website modification occurred. The next step is code review and, separately, a read-only duplicate/index preflight against the explicitly identified Preview database before any approved migration or deployment.
+
+## SOLVER Preview login/API failure investigation — 2026-12-08
+
+### Status
+
+**PARTIAL / BLOCKED for live recovery.** The exact server exception and frontend/backend configuration mismatch were confirmed. Safe health/error handling is fixed locally and Preview URL/CORS variables are now separated in Vercel metadata, while their Production values and Production targets remain unchanged. No deployment was made, so the current Preview deployment still runs the old environment snapshot and remains unverified/unfixed live.
+
+### Evidence and root causes
+
+- Backend project `solver-hbc7`, deployment `dpl_BGU6xph4cRyHTYu5KR7ZS5RgESqL`, is an Express Vercel Preview for branch `feature/add-website-preview`, commit `a3b19783025e7db706a0daa8fb4b7769f47de1a4`.
+- A live request to the backend Preview health route returned HTTP 500. The recent Vercel runtime log contains **`MongooseServerSelectionError: Could not connect to any servers in your MongoDB Atlas cluster`**, with a topology reported as **`ReplicaSetNoPrimary`**. The failure occurs in `connectToDatabase` before Express reaches API routes, so health and login requests both fail while Preview MongoDB cannot connect.
+- The runtime error text mentions an Atlas IP access list as one common possibility. The log does not include a specific DNS, TCP, TLS, authentication, or Atlas authorization error code, so this investigation does not assert which underlying network/Atlas cause applies.
+- The 24-hour runtime-log query was rejected because the Vercel Hobby plan retains only one hour of runtime logs. A recent 30-minute query returned the exception above.
+- Before correction, frontend `VITE_API_URL` targeted the stable Production backend (`https://solver-hbc7.vercel.app/api`) and was shared by Preview and Production. Backend `CLIENT_ORIGIN` likewise applied to Preview and Production and its allowlist contained Production frontend origins, not the supplied feature Preview frontend origin. Thus the Preview browser was configured to call Production and that request origin was outside the Production CORS allowlist. Independently, direct calls to the Preview backend fail at MongoDB connection initialization.
+- Preview metadata contains `MONGODB_URI`, `JWT_SECRET`, and `CRON_SECRET`; the first two target Preview, and `CRON_SECRET` is Preview-only. Presence/scope does not prove that the URI selects `solver_preview` or that the Atlas user is database-restricted. The deployed Preview connection attempt failed as described. The URI and its value were not printed or included here.
+
+### Changes made
+
+- `server/app.js`: moved `/api` and `/api/health` ahead of the general database middleware. Both now attempt the existing reused Mongoose connection and return a bounded, sanitized service/database status; database failure returns HTTP 503 with a safe category rather than a generic 500. CORS origins are trimmed before matching. Global error logging now records only error class, method, and route, without raw message or stack.
+- Added `server/tests/health.test.js`; updated `server/tests/serverless.test.js` for the health response contract.
+- Vercel backend project `solver-hbc7`: moved the existing `CLIENT_ORIGIN` entry to Production-only without changing its encrypted value; added Preview-only `CLIENT_ORIGIN` for `https://solver-git-feature-add-ad9552-aniketkumar2018ak-3652s-projects.vercel.app`.
+- Vercel frontend project `solver`: moved the existing `VITE_API_URL` entry to Production-only without changing its encrypted value; added Preview-only `VITE_API_URL` targeting `https://solver-hbc7-git-feature-9d8644-aniketkumar2018ak-3652s-projects.vercel.app/api`.
+- Re-read non-decrypting Vercel metadata. `CLIENT_ORIGIN` and `VITE_API_URL` now have separate Production-only and Preview-only entries. The stored Production encrypted values compare equal to their prior values. Production `MONGODB_URI` was not changed.
+
+### Test/build results
+
+- Backend `npm test`: **83 passed, 0 failed**.
+- Client `npm test`: **5 passed, 0 failed**.
+- Client standard `npm run build`: failed locally because esbuild cannot read parent directory `../../../..` / load `vite.config.js` (`Access is denied`).
+- Client `npm run build -- --configLoader runner`: **passed**, Vite 6.4.6 transformed 1,652 modules and emitted the production bundle.
+- Tests cover health success/disconnection/database exceptions, sanitized client/log responses, CORS allow/deny behavior with trimmed origins, and auth route availability when database access succeeds. They do not establish remote Atlas connectivity.
+
+### Remaining blockers and safety state
+
+1. **Preview Atlas connectivity is not restored.** The current deployment still logs `MongooseServerSelectionError` / `ReplicaSetNoPrimary`. No Atlas tools/permissions are available here to confirm the Preview user's database role or inspect the cluster network access list. Validate the Preview URI's database name and least-privilege role using Atlas administrator access, then diagnose the Atlas/Vercel network path. The exception alone does not prove an IP allowlist cause.
+2. **Preview variables are configured for future builds, but the existing deployment has not consumed them.** A new Preview deployment is required to exercise the updated `VITE_API_URL` and `CLIENT_ORIGIN`. This was intentionally not started; the supplied frontend and backend deployment URLs have not been retested against the new code/configuration.
+3. Do not claim login or API recovery until the new Preview deployment returns a healthy database status and the backend completes its configured MongoDB connection successfully.
+
+Production values and Production target membership were preserved; the shared `CLIENT_ORIGIN` and `VITE_API_URL` entries were narrowed to Production, with separate Preview entries added. Production `MONGODB_URI` and production database records were not changed. No MongoDB connection was made from this workspace; the observed connection attempt came from the deployed Preview backend. No migration or index creation occurred. The user subsequently approved pushing the feature branch to `main`; that Git operation is expected to trigger the connected frontend and backend Production deployments. The only Vercel configuration writes were the two URL/origin variable scope updates described above.

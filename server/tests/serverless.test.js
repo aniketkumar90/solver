@@ -14,7 +14,7 @@ test('Vercel serverless entry exports an Express request handler without opening
 
 test('reusable app preserves API health route and authenticates protected routes',async()=>{
   let connects=0;const app=createApp({databaseConnector:async()=>{connects++;return{readyState:1}}});
-  await withServer(app,async base=>{const health=await fetch(`${base}/api/health`);assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok',database:'disconnected'});const protectedResponse=await fetch(`${base}/api/auth/me`);assert.equal(protectedResponse.status,401);assert.deepEqual(await protectedResponse.json(),{error:'Authentication required'});});
+  await withServer(app,async base=>{const health=await fetch(`${base}/api/health`);assert.equal(health.status,200);assert.deepEqual(await health.json(),{status:'ok',service:'available',database:'connected'});const protectedResponse=await fetch(`${base}/api/auth/me`);assert.equal(protectedResponse.status,401);assert.deepEqual(await protectedResponse.json(),{error:'Authentication required'});});
   assert.equal(connects,2);
 });
 
