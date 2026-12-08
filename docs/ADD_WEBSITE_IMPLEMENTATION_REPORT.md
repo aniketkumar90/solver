@@ -308,3 +308,52 @@ To unblock, provide the URI using an approved secure secret input that is not ex
 4. Obtain a real Preview deployment (or explicitly configure stable Preview domains) to learn exact origins, then set and re-read the non-secret environment metadata. No environment variables were changed in this audit.
 
 **Blockers:** exact Preview origins are unavailable because neither project has a returned Preview deployment; `VITE_API_URL` and `CLIENT_ORIGIN` values and targets are shared across Preview/Production; Atlas database-user restriction remains unverified. Configuration changes are proposed only, not applied. No deployment, database connection, migration, index creation, or production setting change occurred.
+
+## Existing Website & Environment Management CRUD — 2026-12-08
+
+### Implementation status
+
+The complete existing-website management workflow is implemented locally. Active websites can be edited, configured environments can be added and updated, optional environments can be soft-removed, websites can be archived/restored, and Super Admins can remove websites from active SOLVER management after reviewing a record summary and typing the exact domain. Removal never deletes the external website or historical SOLVER records.
+
+### Files changed for this module
+
+- Client: `client/src/App.jsx`, `client/src/WebsiteList.jsx`, `client/src/style.css`, `client/tests/website-management.test.js`.
+- Server: `server/app.js`, `server/integrations/website-connectors/routes.js`, `server/models/index.js`, `server/routes/seo.js`, `server/scripts/website-index-migration.js`, `server/tests/website-environments.test.js`, `server/tests/website-index-migration.test.js`.
+- Report: `docs/ADD_WEBSITE_IMPLEMENTATION_REPORT.md`.
+- `docs/SOLVER_FINAL_ARCHITECTURE_PLAN.md` remains an unrelated pre-existing untracked file and was not modified for this module.
+
+### Data and API changes
+
+- `WebsiteEnvironment.name` is now a validated string (1–80 characters), while `environmentKey` remains limited to Production, Staging, or Development. The configured Production/Staging/Development slots remain independent.
+- Enabled environments have a partial unique `(owner, websiteId, url)` index. The explicit website-index migration includes a duplicate preflight for normalized enabled-environment URLs and blocks before writing if duplicates are found. No migration or index creation was run.
+- `Website` records now carry `removedAt` and `removedBy`. `WebsiteSetupTask` supports a terminal `cancelled` status.
+- Updated endpoints: `PATCH /api/websites/:websiteId`, `POST/PATCH/DELETE /api/websites/:websiteId/environments`, `DELETE /api/websites/:websiteId` (archive), `POST /api/websites/:websiteId/restore`, plus active/archive/removed pagination through `GET /api/websites?state=...`.
+- Added Super Admin-only `GET /api/websites/:websiteId/removal-summary` and `DELETE /api/websites/:websiteId/remove`. The second endpoint requires a case-insensitive exact hostname confirmation, timestamps the actor, cancels setup tasks, disconnects the SOLVER connector, and retains all historical records. It explicitly returns `externalWebsiteDeleted: false`.
+- URL changes on the website or an enabled environment trigger bounded verification and refresh the stored verification result. Name-only edits preserve existing verification. Production cannot be disabled or deleted.
+- Archive and remove cancel pending/processing setup tasks by atomically marking them cancelled and unsetting their lease. The worker verifies its lease and active website state before persisting results, preventing a cancelled worker from writing discovery results. Archiving preserves each environment's enabled/disabled state; all scan/management entry points require an active website. Archived website history remains viewable and restorable.
+- Website Manager writes remain owner-scoped, Viewer writes remain forbidden, and only Super Admin can view/remove records marked removed. Removal summary exposes counts only, not another tenant's website details to a manager.
+
+### UI
+
+- Website detail/settings page now includes editing of website name, URL, description, and configured technology profile; environment add/edit/verify/delete dialogs; archive/restore controls; and a Super Admin removal preview/typed-domain confirmation.
+- Environment rows show type, name, URL, enabled state, verification status, and last checked time. Production controls do not offer disable or delete.
+- Website lists support active and archived views for authorized users, removed view for Super Admins, pagination, loading/error states, and restore actions. Archived/removed detail screens disable reverify and discovery.
+- Configured and detected technology values remain independent. Changing configured values does not overwrite detection evidence.
+
+### Verification
+
+- Backend `npm test`: **78 passed, 0 failed**. Added/expanded checks cover successful mocked environment verification and persistence scoping, website edits and Production re-verification, configured/detected profile independence, tenant isolation and Viewer writes, environment create/update/soft-delete, Production guard, archive/restore task cancellation and configuration retention, typed Super Admin removal/history retention, and duplicate environment migration preflight.
+- Client `npm test`: **5 passed, 0 failed**. New client contract tests cover lifecycle lists, pagination, loading/error states, dialogs, permission gating, and destructive confirmation controls.
+- `node --check` for changed backend JavaScript files: **passed**.
+- Standard client `npm run build`: **failed in this restricted local workspace** with esbuild `Access is denied` while reading a parent directory/loading `vite.config.js`.
+- Supported Vite runner build `npm run build -- --configLoader runner`: **passed**, Vite 6.4.6 transformed 1,652 modules and emitted production assets.
+- Test HTTP responses were mocked/local. No production database, external website, DNS, or Vercel deployment was accessed or changed.
+
+### Remaining limitations and deployment gates
+
+1. The new environment uniqueness index is not present in any database until an explicitly approved migration is run. First confirm the intended database, run the read-only duplicate preflight, stop on any duplicate group, and use the documented controlled migration process. No records were automatically changed.
+2. The production database identity remains unverified and the Preview Atlas user restriction remains unverified as documented above. This implementation did not connect to MongoDB or run a migration.
+3. The standard build failure appears tied to this local workspace's filesystem restriction; the Vite runner build succeeds. Verify the configured standard command in Vercel Preview/CI before production deployment.
+4. Frontend tests validate source-level UI contracts; no browser automation was run. All live website checks in tests use mocked HTTP responses.
+
+**Delivery state:** local only; no commit, push, deployment, environment-variable change, MongoDB connection/migration, production data modification, or external website modification occurred. The next step is code review and, separately, a read-only duplicate/index preflight against the explicitly identified Preview database before any approved migration or deployment.

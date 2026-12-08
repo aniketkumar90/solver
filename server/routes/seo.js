@@ -13,7 +13,7 @@ const router=Router(); const pageBatch=3; const maxPages=500;
 // Three pages x two probes x bounded DNS/request timeouts stay below the 75-second lease and Vercel's 60-second function limit.
 const linkProbe=new SafeHttpClient({timeoutMs:1500,maxBytes:4096,concurrency:2,maxRedirects:0});
 async function sampleBrokenLink(page,website,robots){if(!robots)return null;const host=new URL(website.url).hostname;for(const raw of (page.internalLinks||[]).slice(0,2)){try{const target=validateUrl(raw);if(target.hostname!==host||!isRobotsAllowed(target.pathname,robots.rules||{allow:[],disallow:[]}))continue;const response=await linkProbe.get(target.href,{maxBytes:4096});if(response.status>=400)return target.href;}catch{} }return null;}
-async function getWebsite(req,res){const website=await Website.findOne(websiteAccessFilter(req.user,req.params.websiteId)).lean();if(!website)res.status(404).json({error:'Website not found'});return website;}
+async function getWebsite(req,res,{activeOnly=false}={}){const filter={...websiteAccessFilter(req.user,req.params.websiteId),...(activeOnly?{archivedAt:{$exists:false},removedAt:{$exists:false}}:{removedAt:{$exists:false}})};let website=await Website.findOne(filter).lean();if(!website&&req.user.role==='super_admin'&&!activeOnly)website=await Website.findOne(websiteAccessFilter(req.user,req.params.websiteId)).lean();if(!website)res.status(404).json({error:'Website not found'});return website;}
 function validAuditId(id){return z.string().regex(/^[a-f\d]{24}$/i,'Invalid audit ID').parse(id);}
 function auditScope(req,website,auditId){return{_id:validAuditId(auditId),owner:website.owner,websiteId:website.websiteId};}
 const escapeRegex=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -26,8 +26,8 @@ async function syncRecommendations(scope,pageUrls){if(!pageUrls.length)return;tr
 router.post('/websites/:websiteId/seo-audits',authenticate,allowRoles('website_manager','super_admin'),async(req,res,next)=>{
   let startLockOwner,startLockWebsiteId;
   try{
-    const website=await getWebsite(req,res);if(!website)return;
-    const startLock=await Website.findOneAndUpdate({owner:website.owner,websiteId:website.websiteId,$or:[{seoAuditStartLockUntil:{$exists:false}},{seoAuditStartLockUntil:{$lt:new Date()}}]},{$set:{seoAuditStartLockUntil:new Date(Date.now()+75000)}},{new:true});
+    const website=await getWebsite(req,res,{activeOnly:true});if(!website)return;
+    const startLock=await Website.findOneAndUpdate({owner:website.owner,websiteId:website.websiteId,archivedAt:{$exists:false},removedAt:{$exists:false},$or:[{seoAuditStartLockUntil:{$exists:false}},{seoAuditStartLockUntil:{$lt:new Date()}}]},{$set:{seoAuditStartLockUntil:new Date(Date.now()+75000)}},{new:true});
     if(!startLock)return res.status(409).json({error:'Another audit start is already in progress.'});startLockOwner=website.owner;startLockWebsiteId=website.websiteId;
     const last=await SeoAudit.findOne({owner:website.owner,websiteId:website.websiteId,status:{$in:['pending','running']}}).sort({createdAt:-1});
     if(last)return res.status(409).json({error:'An audit is already in progress.',auditId:last._id});
@@ -46,7 +46,7 @@ router.post('/websites/:websiteId/seo-audits',authenticate,allowRoles('website_m
 router.post('/websites/:websiteId/seo-audits/:auditId/process',authenticate,allowRoles('website_manager','super_admin'),async(req,res,next)=>{
   let scope,leaseId,completedCount=null;
   try{
-    const website=await getWebsite(req,res);if(!website)return;
+    const website=await getWebsite(req,res,{activeOnly:true});if(!website)return;
     scope=auditScope(req,website,req.params.auditId);
     let audit=await SeoAudit.findOne(scope);if(!audit)return res.status(404).json({error:'Audit not found'});
     if(['completed','partial','failed'].includes(audit.status))return res.json({audit,done:true});

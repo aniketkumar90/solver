@@ -10,6 +10,12 @@ test('migration check identifies normalized owner URL duplicates without writing
   const result=await applyWebsiteIndexes(db,{inspection,approved:true,productionConfirmed:true});assert.equal(result.status,'blocked');assert.equal(db.writes,0);
 });
 
+test('migration blocks duplicate enabled environment URLs within a website without writing',async()=>{
+  const db=fakeDb({websiteenvironments:[{_id:'env-1',owner:'owner-1',websiteId:'A',environmentId:'P',environmentKey:'production',url:'https://example.test',status:'enabled'},{_id:'env-2',owner:'owner-1',websiteId:'A',environmentId:'S',environmentKey:'staging',url:'https://example.test/',status:'enabled'}]});
+  const inspection=await inspectWebsiteIndexData(db);assert.equal(inspection.safe,false);assert.equal(inspection.duplicateGroupCounts.enabledEnvironmentUrl,1);assert.equal(db.writes,0);
+  const result=await applyWebsiteIndexes(db,{inspection,approved:true,productionConfirmed:true});assert.equal(result.status,'blocked');assert.equal(result.reason,'DUPLICATES_OR_INVALID_URLS');assert.equal(db.writes,0);
+});
+
 test('migration does not write without explicit approval or database confirmation',async()=>{
   const db=fakeDb({websites:[{_id:'1',websiteId:'A',owner:'owner-1',url:'https://example.test/'}]});const inspection=await inspectWebsiteIndexData(db);
   assert.equal((await applyWebsiteIndexes(db,{inspection,approved:false,productionConfirmed:true})).reason,'EXPLICIT_INDEX_APPROVAL_REQUIRED');

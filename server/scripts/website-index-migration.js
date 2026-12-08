@@ -7,6 +7,7 @@ export const websiteIndexes=[
   ['websites',{owner:1,creationKey:1},{name:'owner_1_creationKey_1',unique:true,partialFilterExpression:{creationKey:{$type:'string'}}}],
   ['websiteenvironments',{owner:1,websiteId:1,environmentKey:1},{name:'owner_1_websiteId_1_environmentKey_1',unique:true}],
   ['websiteenvironments',{owner:1,websiteId:1,environmentId:1},{name:'owner_1_websiteId_1_environmentId_1',unique:true}],
+  ['websiteenvironments',{owner:1,websiteId:1,url:1},{name:'owner_1_websiteId_1_enabled_url_1',unique:true,partialFilterExpression:{status:'enabled'}}],
   ['websitesetuptasks',{taskId:1},{name:'taskId_1',unique:true}],
   ['websitesetuptasks',{owner:1,idempotencyKey:1},{name:'owner_1_idempotencyKey_1',unique:true}],
   ['websitesetuptasks',{owner:1,websiteId:1},{name:'owner_1_websiteId_1',unique:true}],
@@ -19,7 +20,7 @@ const read=(db,name,filter={},projection={})=>db.collection(name).find(filter,{p
 export async function inspectWebsiteIndexData(db){
   const websites=await read(db,'websites',{}, {_id:1,websiteId:1,owner:1,url:1,creationKey:1});let invalidWebsiteUrls=0;const normalized=[];
   for(const row of websites){const url=tryNormalizeWebsiteUrl(row.url);if(!url){invalidWebsiteUrls++;continue;}normalized.push({...row,normalizedUrl:url});}
-  const environments=await read(db,'websiteenvironments',{}, {_id:1,owner:1,websiteId:1,environmentId:1,environmentKey:1});
+  const environments=await read(db,'websiteenvironments',{}, {_id:1,owner:1,websiteId:1,environmentId:1,environmentKey:1,url:1,status:1});
   const tasks=await read(db,'websitesetuptasks',{}, {_id:1,taskId:1,owner:1,websiteId:1,idempotencyKey:1});
   const discoveries=await read(db,'websitediscoveries',{setupTaskId:{$type:'string'}},{_id:1,setupTaskId:1});
   const duplicateGroups={
@@ -28,6 +29,7 @@ export async function inspectWebsiteIndexData(db){
     creationKey:duplicates(websites.filter(x=>typeof x.creationKey==='string'),x=>`${x.owner}\0${x.creationKey}`,x=>x.websiteId||String(x._id)),
     environmentKey:duplicates(environments,x=>`${x.owner}\0${x.websiteId}\0${x.environmentKey}`,x=>`${x.websiteId}:${x.environmentKey}`),
     environmentId:duplicates(environments,x=>`${x.owner}\0${x.websiteId}\0${x.environmentId}`,x=>`${x.websiteId}:${x.environmentId}`),
+    enabledEnvironmentUrl:duplicates(environments.filter(x=>x.status==='enabled'),x=>`${x.owner}\0${x.websiteId}\0${tryNormalizeWebsiteUrl(x.url)??x.url}`,x=>`${x.websiteId}:${x.environmentKey}`),
     taskId:duplicates(tasks,x=>String(x.taskId),x=>String(x._id)),
     taskIdempotency:duplicates(tasks,x=>`${x.owner}\0${x.idempotencyKey}`,x=>String(x.websiteId)),
     websiteTask:duplicates(tasks,x=>`${x.owner}\0${x.websiteId}`,x=>String(x.websiteId)),
