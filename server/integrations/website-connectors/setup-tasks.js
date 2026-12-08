@@ -8,14 +8,20 @@ export const SETUP_MAX_RETRIES=5;
 
 export function publicSetupTask(task){
   if(!task)return null;
+  const now=Date.now(),leaseUntil=task.leaseUntil?new Date(task.leaseUntil).getTime():0,nextAttemptAt=task.nextAttemptAt?new Date(task.nextAttemptAt).getTime():0;
+  const retryAvailable=(task.retryCount||0)<SETUP_MAX_RETRIES;
+  const canContinue=retryAvailable&&(
+    task.status==='pending'&&(!nextAttemptAt||nextAttemptAt<=now)||
+    task.status==='processing'&&(!leaseUntil||leaseUntil<=now)
+  );
   return {taskId:task.taskId,websiteId:task.websiteId,status:task.status,phase:task.phase,
     progress:task.progress||{},retryCount:task.retryCount||0,nextAttemptAt:task.nextAttemptAt||null,
-    failureCategory:task.failureCategory||null,startedAt:task.startedAt||null,completedAt:task.completedAt||null};
+    failureCategory:task.failureCategory||null,startedAt:task.startedAt||null,completedAt:task.completedAt||null,canContinue};
 }
 
 export async function claimSetupTask(Model,{owner,websiteId,taskId,now=new Date(),leaseMs=SETUP_LEASE_MS,leaseId=randomUUID()}={}){
   const filter={...(owner?{owner}:{}),...(websiteId?{websiteId}:{}),...(taskId?{taskId}:{}),retryCount:{$lt:SETUP_MAX_RETRIES},
-    $or:[{status:'pending'},{status:'processing',leaseUntil:{$lte:now}}],
+    $or:[{status:'pending'},{status:'processing',leaseUntil:{$lte:now}},{status:'processing',leaseUntil:{$exists:false}},{status:'processing',leaseUntil:null}],
     $and:[{$or:[{nextAttemptAt:{$exists:false}},{nextAttemptAt:null},{nextAttemptAt:{$lte:now}}]}]};
   const task=await Model.findOneAndUpdate(filter,{$set:{status:'processing',leaseId,leaseUntil:new Date(now.getTime()+leaseMs),startedAt:now},$inc:{runCount:1}},{new:true,sort:{createdAt:1}});
   return task?{task,leaseId}:null;

@@ -1,6 +1,12 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
+!.env.*.example
 .env.local
 coverage/
 *.log
+client/e2e/artifacts/
+client/playwright-report/
+client/test-results/
