@@ -42,12 +42,12 @@ test('website creation returns sanitized 4xx errors for loopback and private SSR
 });
 
 test('Mongo connection manager shares concurrent connection work and reuses the connected Mongoose connection',async()=>{
-  let connectCalls=0;const connection={readyState:0};const fakeMongoose={connection,async connect(uri,options){connectCalls++;assert.equal(uri,'mongodb://test.invalid/solver');assert.equal(options.serverSelectionTimeoutMS,8000);connection.readyState=2;await new Promise(resolve=>setTimeout(resolve,15));connection.readyState=1;return this;}};const connect=createMongoConnectionManager({mongooseInstance:fakeMongoose,getUri:()=> 'mongodb://test.invalid/solver'});
+  let connectCalls=0;const connection={readyState:0};const fakeMongoose={connection,async connect(uri,options){connectCalls++;assert.equal(uri,'mongodb://test.invalid/solver');assert.equal(options.serverSelectionTimeoutMS,8000);assert.equal(options.autoIndex,false);connection.readyState=2;await new Promise(resolve=>setTimeout(resolve,15));connection.readyState=1;return this;}};const connect=createMongoConnectionManager({mongooseInstance:fakeMongoose,getUri:()=> 'mongodb://test.invalid/solver',options:{autoIndex:true}});
   const [first,second]=await Promise.all([connect(),connect()]);assert.equal(first,connection);assert.equal(second,connection);assert.equal(connectCalls,1);assert.equal(await connect(),connection);assert.equal(connectCalls,1);
 });
 
 test('Mongo connection manager retries after a failed connection attempt',async()=>{
-  let connectCalls=0;const connection={readyState:0};const fakeMongoose={connection,async connect(){connectCalls++;if(connectCalls===1)throw new Error('connection failed');connection.readyState=1;return this;}};const connect=createMongoConnectionManager({mongooseInstance:fakeMongoose,getUri:()=> 'mongodb://test.invalid/solver'});await assert.rejects(connect());assert.equal(await connect(),connection);assert.equal(connectCalls,2);
+  let connectCalls=0;const connection={readyState:0};const fakeMongoose={connection,async connect(){connectCalls++;if(connectCalls===1)throw new Error('connection failed');connection.readyState=1;return this;}};const connect=createMongoConnectionManager({mongooseInstance:fakeMongoose,getUri:()=> 'mongodb://test.invalid/solver',options:{autoIndex:true}});await assert.rejects(connect());assert.equal(await connect(),connection);assert.equal(connectCalls,2);
 });
 
 test('Vercel trusts exactly one platform proxy hop while local development keeps proxy headers untrusted',()=>{

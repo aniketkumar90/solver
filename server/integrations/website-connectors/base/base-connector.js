@@ -1,5 +1,5 @@
 export class BaseConnector {
-  constructor({website,httpClient}){this.website=website;this.http=httpClient;}
+  constructor({website,httpClient,signal}){this.website=website;this.http=httpClient;this.signal=signal;}
   async verifyConnection(){throw new Error('verifyConnection is not implemented');}
   detectTechnology(){throw new Error('detectTechnology is not implemented');}
   async getWebsiteInformation(){throw new Error('getWebsiteInformation is not implemented');}
