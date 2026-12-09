@@ -236,7 +236,7 @@ test('Google OAuth2 flow stores encrypted tokens in Vault and syncs GSC & GA4 me
 
   const fakeHttp = new SafeApiHttpClient({
     resolver: async () => [{ address: '142.250.190.78', family: 4 }],
-    requestImpl: async (url) => {
+    requestImpl: async (url, _addr, opts) => {
       if (url.hostname === 'oauth2.googleapis.com' && url.pathname === '/token') {
         return { status: 200, headers: {}, json: { access_token: 'ya29.test-access', refresh_token: '1//test-refresh' } };
       }
@@ -247,6 +247,10 @@ test('Google OAuth2 flow stores encrypted tokens in Vault and syncs GSC & GA4 me
         return { status: 200, headers: {}, json: { siteEntry: [{ siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' }] } };
       }
       if (url.pathname.endsWith('/searchAnalytics/query')) {
+        const reqBody = typeof opts?.body === 'string' ? JSON.parse(opts.body) : opts?.body;
+        if (Array.isArray(reqBody?.dimensions) && reqBody.dimensions.length === 1) {
+          return { status: 200, headers: {}, json: { rows: [] } };
+        }
         return { status: 200, headers: {}, json: { rows: [{ keys: ['2026-12-08', 'solver seo', 'https://example.com/'], clicks: 15, impressions: 200, ctr: 0.075, position: 4.2 }] } };
       }
       if (url.pathname.endsWith('/accountSummaries')) {

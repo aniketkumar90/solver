@@ -23,30 +23,47 @@ export async function fetchGscProperties({ accessToken, httpClient = new SafeApi
 
 export async function syncGscSearchAnalytics({ owner, websiteId, propertyUrl, startDate, endDate, accessToken, httpClient = new SafeApiHttpClient() }) {
   const encodedSite = encodeURIComponent(propertyUrl);
-  const res = await httpClient.request({
-    baseUrl: 'https://www.googleapis.com',
-    path: `/webmasters/v3/sites/${encodedSite}/searchAnalytics/query`,
-    allowedPathPrefixes: ['/webmasters/v3/'],
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
-    body: {
-      startDate,
-      endDate,
-      dimensions: ['date', 'query', 'page'],
-      rowLimit: 2500
-    },
-    readOnly: false
-  });
-  if (res.status < 200 || res.status >= 300) {
-    const err = new Error(`Search Console analytics sync failed (HTTP ${res.status})`);
-    err.code = res.status === 401 ? 'AUTHENTICATION_FAILED' : res.status === 403 ? 'SCOPE_MISSING' : 'PROVIDER_UNAVAILABLE';
-    throw err;
-  }
+  const queryGsc = async (dimensions, rowLimit) => {
+    const res = await httpClient.request({
+      baseUrl: 'https://www.googleapis.com',
+      path: `/webmasters/v3/sites/${encodedSite}/searchAnalytics/query`,
+      allowedPathPrefixes: ['/webmasters/v3/'],
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: { startDate, endDate, dimensions, rowLimit },
+      readOnly: false
+    });
+    if (res.status < 200 || res.status >= 300) {
+      const err = new Error(`Search Console analytics sync failed (HTTP ${res.status})`);
+      err.code = res.status === 401 ? 'AUTHENTICATION_FAILED' : res.status === 403 ? 'SCOPE_MISSING' : 'PROVIDER_UNAVAILABLE';
+      throw err;
+    }
+    return Array.isArray(res.json?.rows) ? res.json.rows : [];
+  };
 
-  const rows = Array.isArray(res.json?.rows) ? res.json.rows : [];
+  const [detailRows, dailyRows] = await Promise.all([
+    queryGsc(['date', 'query', 'page'], 2500),
+    queryGsc(['date'], 500).catch(() => [])
+  ]);
+
   const gscDocs = [];
   const kwDocs = [];
-  for (const row of rows) {
+  for (const row of dailyRows) {
+    const [dateStr = endDate] = row.keys || [];
+    gscDocs.push({
+      owner,
+      websiteId,
+      date: new Date(dateStr),
+      property: propertyUrl,
+      query: '__DAILY_TOTAL__',
+      page: '',
+      clicks: Number(row.clicks || 0),
+      impressions: Number(row.impressions || 0),
+      ctr: Number(row.ctr || 0),
+      position: Number(row.position || 0)
+    });
+  }
+  for (const row of detailRows) {
     const [dateStr = endDate, query = '', page = ''] = row.keys || [];
     const date = new Date(dateStr);
     gscDocs.push({

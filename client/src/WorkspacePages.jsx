@@ -261,6 +261,11 @@ function GscPerformanceChart({ items, activeMetrics }) {
           <path key={s.key} d={pathFrom(lineFor(s.key))} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         ))}
       </svg>
+      <div className="gsc-chart-axis">
+        <span>{points[0].date}</span>
+        {points.length > 2 && <span>{points[Math.floor(points.length / 2)].date}</span>}
+        <span>{points[points.length - 1].date}</span>
+      </div>
     </div>
   );
 }
@@ -348,7 +353,11 @@ export function SearchConsolePage() {
   }
 
   const gscItems = overview?.gsc?.items || [];
-  const gscTotals = gscItems.reduce((acc, x) => {
+  const gscDailyRows = gscItems.filter(x => x.query === '__DAILY_TOTAL__');
+  const gscDetailRows = gscItems.filter(x => x.query !== '__DAILY_TOTAL__');
+  const summaryRows = gscDailyRows.length ? gscDailyRows : gscDetailRows;
+
+  const gscTotals = summaryRows.reduce((acc, x) => {
     const imp = Number(x.impressions || 0);
     return {
       clicks: acc.clicks + Number(x.clicks || 0),
@@ -358,11 +367,11 @@ export function SearchConsolePage() {
     };
   }, { clicks: 0, impressions: 0, weightedPos: 0, weightTotal: 0 });
   const avgCtr = gscTotals.impressions ? ((gscTotals.clicks / gscTotals.impressions) * 100).toFixed(1) : '0.0';
-  const avgPos = gscItems.length && gscTotals.weightTotal ? (gscTotals.weightedPos / gscTotals.weightTotal).toFixed(1) : '0.0';
+  const avgPos = summaryRows.length && gscTotals.weightTotal ? (gscTotals.weightedPos / gscTotals.weightTotal).toFixed(1) : '0.0';
 
   const aggregateBy = keyFn => {
     const map = new Map();
-    for (const r of gscItems) {
+    for (const r of gscDetailRows) {
       const k = keyFn(r);
       const prev = map.get(k) || { label: k, clicks: 0, impressions: 0, posSum: 0, count: 0 };
       prev.clicks += Number(r.clicks || 0);
@@ -384,7 +393,7 @@ export function SearchConsolePage() {
     ? aggregateBy(r => r.query || 'All queries')
     : gscTab === 'pages'
       ? aggregateBy(r => r.page || r.property || '/')
-      : gscItems;
+      : gscDetailRows;
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(tabRows.length / pageSize));
   const safePage = Math.min(gscPage, totalPages);
@@ -436,7 +445,7 @@ export function SearchConsolePage() {
           <small>Mean search ranking</small>
         </button>
       </div>
-      <GscPerformanceChart items={gscItems} activeMetrics={activeMetrics} />
+      <GscPerformanceChart items={summaryRows} activeMetrics={activeMetrics} />
       <div className="gsc-tabs" role="tablist">
         {[['queries', 'Queries'], ['pages', 'Pages'], ['daily', 'Daily rows']].map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={gscTab === key} className={`gsc-tab ${gscTab === key ? 'active' : ''}`} onClick={() => { setGscTab(key); setGscPage(1); }}>{label}</button>

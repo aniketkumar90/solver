@@ -56,6 +56,7 @@
 .gsc-chart-legend span{display:inline-flex;align-items:center;gap:6px}
 .gsc-chart-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .gsc-chart-svg{width:100%;height:170px;display:block}
+.gsc-chart-axis{display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:8px}
 .gsc-chart-empty{padding:28px 18px;text-align:center;color:#64748b;font-size:13px;background:#f8fafc;border-radius:12px}
 .table-scroll{overflow-x:auto;margin-top:14px}
 .table-scroll table{width:100%;border-collapse:collapse;white-space:normal}
