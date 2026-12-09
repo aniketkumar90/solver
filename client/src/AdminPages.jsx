@@ -73,8 +73,8 @@ export function AdminJobsPage(){
                     <td>{j.frequency} ({j.timezone})</td>
                     <td>{j.status}</td>
                     <td>{j.lastExecution?new Date(j.lastExecution).toLocaleString():'Never'}</td>
-                    <td>{j.nextExecution?new Date(j.nextExecution).toLocaleString():'—'}</td>
-                    <td>{j.lastError||'—'}</td>
+                    <td>{j.nextExecution?new Date(j.nextExecution).toLocaleString():'Manual'}</td>
+                    <td>{j.lastError||'None'}</td>
                     <td>
                       <div className="panel-actions">
                         {j.status==='paused'

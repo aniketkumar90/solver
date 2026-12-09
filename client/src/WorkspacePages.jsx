@@ -165,14 +165,14 @@ export function AnalyticsPage() {
         </form>
       )}
       <div className="stats-grid">
-        <div className="panel"><h3>Sessions</h3><strong>{overview?.ga4?.configured ? totals.sessions.toLocaleString() : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 sessions' : 'Setup required'}</small></div>
-        <div className="panel"><h3>Users</h3><strong>{overview?.ga4?.configured ? totals.users.toLocaleString() : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 users' : 'Setup required'}</small></div>
-        <div className="panel"><h3>Page Views</h3><strong>{overview?.ga4?.configured ? totals.pageViews.toLocaleString() : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 page views' : 'Setup required'}</small></div>
-        <div className="panel"><h3>Views / Session</h3><strong>{overview?.ga4?.configured && totals.sessions ? (totals.pageViews / totals.sessions).toFixed(2) : '—'}</strong><small>{overview?.ga4?.configured ? 'Engagement depth' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Sessions</h3><strong>{overview?.ga4?.configured ? totals.sessions.toLocaleString() : '0'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 sessions' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Users</h3><strong>{overview?.ga4?.configured ? totals.users.toLocaleString() : '0'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 users' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Page Views</h3><strong>{overview?.ga4?.configured ? totals.pageViews.toLocaleString() : '0'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 page views' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Views / Session</h3><strong>{overview?.ga4?.configured && totals.sessions ? (totals.pageViews / totals.sessions).toFixed(2) : '0.00'}</strong><small>{overview?.ga4?.configured ? 'Engagement depth' : 'Setup required'}</small></div>
       </div>
       <TrendChart items={ga4Items} primaryKey="sessions" secondaryKey="pageViews" primaryLabel="Sessions" secondaryLabel="Page Views" primaryColor="#ff6b1a" secondaryColor="#2563eb" />
       {ga4Items.length > 0 ? (
-        <div className="table-scroll"><table><thead><tr><th>Date</th><th>Landing Page</th><th>Channel</th><th>Sessions</th><th>Users</th><th>Views</th></tr></thead><tbody>{ga4Items.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : '—'}</td><td>{r.landingPage || '/'}</td><td>{r.channel || '—'}</td><td>{r.sessions ?? 0}</td><td>{r.users ?? 0}</td><td>{r.pageViews ?? 0}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Date</th><th>Landing Page</th><th>Channel</th><th>Sessions</th><th>Users</th><th>Views</th></tr></thead><tbody>{ga4Items.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : 'N/A'}</td><td>{r.landingPage || '/'}</td><td>{r.channel || 'Direct'}</td><td>{r.sessions ?? 0}</td><td>{r.users ?? 0}</td><td>{r.pageViews ?? 0}</td></tr>)}</tbody></table></div>
       ) : <p>No GA4 traffic rows recorded for this website and date range.</p>}
       {!readOnly && websiteId && (
         <form onSubmit={importGa4Rows}>
@@ -270,8 +270,8 @@ export function SearchConsolePage() {
     impressions: acc.impressions + Number(x.impressions || 0),
     posSum: acc.posSum + Number(x.position || 0)
   }), { clicks: 0, impressions: 0, posSum: 0 });
-  const avgCtr = gscTotals.impressions ? ((gscTotals.clicks / gscTotals.impressions) * 100).toFixed(1) : '—';
-  const avgPos = gscItems.length ? (gscTotals.posSum / gscItems.length).toFixed(1) : '—';
+  const avgCtr = gscTotals.impressions ? ((gscTotals.clicks / gscTotals.impressions) * 100).toFixed(1) : '0.0';
+  const avgPos = gscItems.length ? (gscTotals.posSum / gscItems.length).toFixed(1) : '0.0';
 
   return (
     <section className="panel">
@@ -296,14 +296,14 @@ export function SearchConsolePage() {
       )}
       {properties.length > 0 && <ul>{properties.map(p => <li key={p.siteUrl}>{p.siteUrl} ({p.permissionLevel})</li>)}</ul>}
       <div className="stats-grid">
-        <div className="panel gsc-kpi-card clicks"><h3>Total clicks</h3><strong>{gscItems.length ? gscTotals.clicks.toLocaleString() : '—'}</strong><small>{gscItems.length ? 'Synced Search Console clicks' : 'Sync to load clicks'}</small></div>
-        <div className="panel gsc-kpi-card impressions"><h3>Total impressions</h3><strong>{gscItems.length ? gscTotals.impressions.toLocaleString() : '—'}</strong><small>{gscItems.length ? 'Synced Search Console impressions' : 'Sync to load impressions'}</small></div>
-        <div className="panel gsc-kpi-card ctr"><h3>Average CTR</h3><strong>{avgCtr === '—' ? '—' : `${avgCtr}%`}</strong><small>Clicks / Impressions</small></div>
+        <div className="panel gsc-kpi-card clicks"><h3>Total clicks</h3><strong>{gscItems.length ? gscTotals.clicks.toLocaleString() : '0'}</strong><small>{gscItems.length ? 'Synced Search Console clicks' : 'Sync to load clicks'}</small></div>
+        <div className="panel gsc-kpi-card impressions"><h3>Total impressions</h3><strong>{gscItems.length ? gscTotals.impressions.toLocaleString() : '0'}</strong><small>{gscItems.length ? 'Synced Search Console impressions' : 'Sync to load impressions'}</small></div>
+        <div className="panel gsc-kpi-card ctr"><h3>Average CTR</h3><strong>{`${avgCtr}%`}</strong><small>Clicks / Impressions</small></div>
         <div className="panel gsc-kpi-card position"><h3>Average position</h3><strong>{avgPos}</strong><small>Mean search ranking</small></div>
       </div>
       <TrendChart items={gscItems} primaryKey="clicks" secondaryKey="impressions" primaryLabel="Clicks" secondaryLabel="Impressions" primaryColor="#1a73e8" secondaryColor="#7b1fa2" />
       {gscItems.length > 0 ? (
-        <div className="table-scroll"><table><thead><tr><th>Date</th><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>{gscItems.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : '—'}</td><td>{r.query || '—'}</td><td>{r.page || r.property || '—'}</td><td>{r.clicks ?? 0}</td><td>{r.impressions ?? 0}</td><td>{((r.ctr || 0) * 100).toFixed(2)}%</td><td>{Number(r.position || 0).toFixed(1)}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Date</th><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>{gscItems.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : 'N/A'}</td><td>{r.query || 'All queries'}</td><td>{r.page || r.property || '/'}</td><td>{r.clicks ?? 0}</td><td>{r.impressions ?? 0}</td><td>{((r.ctr || 0) * 100).toFixed(2)}%</td><td>{Number(r.position || 0).toFixed(1)}</td></tr>)}</tbody></table></div>
       ) : <p>No Search Console rows synced yet.</p>}
       {!readOnly && websiteId && (
         <form onSubmit={importGscRows}>
@@ -389,7 +389,7 @@ export function KeywordsPage() {
         </div>
       )}
       {items.length > 0 ? (
-        <div className="table-scroll"><table><thead><tr><th>Keyword</th><th>Group</th><th>Intent</th><th>Target URL</th><th>Position</th><th>Actions</th></tr></thead><tbody>{items.map(k => <tr key={k._id}><td>{k.keyword}</td><td>{k.group || 'general'}</td><td>{k.intent || 'informational'}</td><td>{k.targetUrl || k.landingPage || '—'}</td><td>{k.position ?? '—'}</td><td>{!readOnly && <div className="panel-actions"><button className="btn btn-small btn-outline" disabled={busy} onClick={() => startEdit(k)}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={() => deleteKeyword(k._id)}>Delete</button></div>}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Keyword</th><th>Group</th><th>Intent</th><th>Target URL</th><th>Position</th><th>Actions</th></tr></thead><tbody>{items.map(k => <tr key={k._id}><td>{k.keyword}</td><td>{k.group || 'general'}</td><td>{k.intent || 'informational'}</td><td>{k.targetUrl || k.landingPage || 'Unassigned'}</td><td>{k.position ?? 'Unranked'}</td><td>{!readOnly && <div className="panel-actions"><button className="btn btn-small btn-outline" disabled={busy} onClick={() => startEdit(k)}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={() => deleteKeyword(k._id)}>Delete</button></div>}</td></tr>)}</tbody></table></div>
       ) : <p>No keywords tracked for this website yet.</p>}
     </section>
   );
@@ -449,7 +449,7 @@ export function AutomationPage() {
         </form>
       )}
       {jobs.length > 0 && (
-        <div className="table-scroll"><table><thead><tr><th>Name</th><th>Task</th><th>Frequency</th><th>Status</th><th>Next Run</th><th>Actions</th></tr></thead><tbody>{jobs.map(j => <tr key={j._id}><td>{j.name}</td><td>{j.taskType}</td><td>{j.frequency} ({j.timezone})</td><td>{j.status}</td><td>{j.nextExecution ? new Date(j.nextExecution).toLocaleString() : '—'}</td><td>{!readOnly && <div className="panel-actions"><button className="btn btn-small btn-dark" disabled={busy || !j.permitted || j.status === 'paused' || j.status === 'disabled'} onClick={() => jobAction(j, 'run')}>Run</button>{j.status === 'paused' ? <button className="btn btn-small btn-outline" disabled={busy} onClick={() => jobAction(j, 'resume')}>Resume</button> : <button className="btn btn-small btn-outline" disabled={busy || j.status === 'disabled'} onClick={() => jobAction(j, 'pause')}>Pause</button>}{j.status === 'failed' && <button className="btn btn-small btn-outline" disabled={busy} onClick={() => jobAction(j, 'retry')}>Retry</button>}<button className="btn btn-small btn-outline" disabled={busy} onClick={() => jobAction(j, 'delete')}>Delete</button></div>}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Name</th><th>Task</th><th>Frequency</th><th>Status</th><th>Next Run</th><th>Actions</th></tr></thead><tbody>{jobs.map(j => <tr key={j._id}><td>{j.name}</td><td>{j.taskType}</td><td>{j.frequency} ({j.timezone})</td><td>{j.status}</td><td>{j.nextExecution ? new Date(j.nextExecution).toLocaleString() : 'Manual'}</td><td>{!readOnly && <div className="panel-actions"><button className="btn btn-small btn-dark" disabled={busy || !j.permitted || j.status === 'paused' || j.status === 'disabled'} onClick={() => jobAction(j, 'run')}>Run</button>{j.status === 'paused' ? <button className="btn btn-small btn-outline" disabled={busy} onClick={() => jobAction(j, 'resume')}>Resume</button> : <button className="btn btn-small btn-outline" disabled={busy || j.status === 'disabled'} onClick={() => jobAction(j, 'pause')}>Pause</button>}{j.status === 'failed' && <button className="btn btn-small btn-outline" disabled={busy} onClick={() => jobAction(j, 'retry')}>Retry</button>}<button className="btn btn-small btn-outline" disabled={busy} onClick={() => jobAction(j, 'delete')}>Delete</button></div>}</td></tr>)}</tbody></table></div>
       )}
       <h3>Execution History</h3>
       {executions.length > 0 ? <div className="table-scroll"><table><thead><tr><th>Execution</th><th>Task</th><th>Status</th><th>Summary</th><th>Time</th></tr></thead><tbody>{executions.map(ex => <tr key={ex.executionId}><td>{ex.executionId}</td><td>{ex.taskType}</td><td>{ex.status}</td><td>{ex.summary}</td><td>{ex.completedAt ? new Date(ex.completedAt).toLocaleString() : 'Running'}</td></tr>)}</tbody></table></div> : <p>No executions recorded yet.</p>}
@@ -480,7 +480,7 @@ export function HistoryPage() {
       <label>Category<select value={type} onChange={e => { setPage(1); setType(e.target.value); }}>{['all', 'content', 'seo', 'automation', 'connector', 'security'].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
       {items.length > 0 ? (
         <>
-          <div className="table-scroll"><table><thead><tr><th>Category</th><th>Action</th><th>Summary</th><th>Time</th></tr></thead><tbody>{items.map((it, i) => <tr key={it.id || i}><td>{it.category}</td><td>{it.action}</td><td>{it.summary}</td><td>{it.timestamp ? new Date(it.timestamp).toLocaleString() : '—'}</td></tr>)}</tbody></table></div>
+          <div className="table-scroll"><table><thead><tr><th>Category</th><th>Action</th><th>Summary</th><th>Time</th></tr></thead><tbody>{items.map((it, i) => <tr key={it.id || i}><td>{it.category}</td><td>{it.action}</td><td>{it.summary}</td><td>{it.timestamp ? new Date(it.timestamp).toLocaleString() : 'N/A'}</td></tr>)}</tbody></table></div>
           <div className="panel-actions"><button className="btn btn-small btn-outline" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button><span>Page {page} ({total} total)</span><button className="btn btn-small btn-outline" disabled={page * 20 >= total} onClick={() => setPage(p => p + 1)}>Next</button></div>
         </>
       ) : <p>No history records found.</p>}
@@ -565,7 +565,7 @@ export function DatesSchedulePage() {
         </form>
       )}
       {items.length > 0 ? (
-        <div className="table-scroll"><table><thead><tr><th>Title</th><th>Category</th><th>Scheduled</th><th>Status</th><th>Actions</th></tr></thead><tbody>{items.map(it => <tr key={it._id}><td>{it.title}</td><td>{it.category}</td><td>{it.scheduledAt ? new Date(it.scheduledAt).toLocaleString() : '—'}</td><td>{it.status}</td><td>{!readOnly && <div className="panel-actions"><button className="btn btn-small btn-outline" disabled={busy} onClick={() => updateStatus(it._id, 'completed')}>Complete</button><button className="btn btn-small btn-outline" disabled={busy} onClick={() => updateStatus(it._id, 'cancelled')}>Cancel</button></div>}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Title</th><th>Category</th><th>Scheduled</th><th>Status</th><th>Actions</th></tr></thead><tbody>{items.map(it => <tr key={it._id}><td>{it.title}</td><td>{it.category}</td><td>{it.scheduledAt ? new Date(it.scheduledAt).toLocaleString() : 'Unscheduled'}</td><td>{it.status}</td><td>{!readOnly && <div className="panel-actions"><button className="btn btn-small btn-outline" disabled={busy} onClick={() => updateStatus(it._id, 'completed')}>Complete</button><button className="btn btn-small btn-outline" disabled={busy} onClick={() => updateStatus(it._id, 'cancelled')}>Cancel</button></div>}</td></tr>)}</tbody></table></div>
       ) : <p>No scheduled dates yet.</p>}
     </section>
   );
