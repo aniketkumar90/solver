@@ -5,6 +5,9 @@ import {
   Backup,
   ContentChangeProposal,
   Notification,
+  SeoAudit,
+  SeoIssue,
+  SeoPageResult,
   SeoRecommendation,
   SystemLog,
   Website,
@@ -12,6 +15,8 @@ import {
   WebsiteIntegration,
   WebsitePage
 } from '../models/index.js';
+import { analyzePage, assignDuplicateIssues, scoreIssues } from '../seo/analyzer.js';
+import { summarizeCoverage } from '../seo/summary.js';
 import { buildDeterministicSeoFix } from '../seo/optimizer.js';
 import { computeFieldDiff, computeSnapshotHash } from '../integrations/website-connectors/adapters/proposal-helpers.js';
 
@@ -231,9 +236,162 @@ async function runTaskLogic(job, website) {
     return { ok: true, summary: 'Google OAuth credential active and ready for Search Console / GA4 sync.' };
   }
 
-  // seo_audit readiness check
-  const pageCount = await WebsitePage.countDocuments(scope);
-  return { ok: true, summary: `SEO readiness check completed for ${website?.name || job.websiteId} (${pageCount} discovered pages).` };
+  // seo_audit: run bounded SEO analysis over discovered pages and persist audit, issues & recommendations
+  const inProgressAudit = await SeoAudit.findOne({ ...scope, status: { $in: ['pending', 'running'] } }).lean();
+  if (inProgressAudit) {
+    return { ok: true, summary: `SEO audit ${inProgressAudit._id} is already in progress for ${website?.name || job.websiteId}.` };
+  }
+
+  const maxAutoPages = 50;
+  const pageSnapshots = await WebsitePage.find(scope).sort({ url: 1 }).limit(maxAutoPages).lean();
+  const discoveredPages = await WebsitePage.countDocuments(scope);
+  if (!pageSnapshots.length) {
+    return { ok: true, summary: `No discovered pages found for ${website?.name || job.websiteId}; run discovery before SEO audit.` };
+  }
+
+  const now = new Date();
+  const coverage = summarizeCoverage({
+    totalPages: pageSnapshots.length,
+    discoveredPages: Math.max(discoveredPages, pageSnapshots.length),
+    metadataVersions: pageSnapshots.map(p => p.metadataVersion)
+  });
+  const audit = await SeoAudit.create({
+    owner: job.owner,
+    websiteId: job.websiteId,
+    status: 'running',
+    startedAt: now,
+    startedBy: job.owner,
+    totalPages: pageSnapshots.length,
+    pageLimit: maxAutoPages,
+    summary: {
+      coverage: coverage.coverage,
+      legacyMetadataPages: coverage.legacyMetadataPages,
+      discoveredPages: Math.max(discoveredPages, pageSnapshots.length),
+      analyzedPages: 0,
+      score: null,
+      categoryScores: null,
+      issueCounts: { critical: 0, high: 0, medium: 0, low: 0 }
+    }
+  });
+
+  const duplicates = assignDuplicateIssues(pageSnapshots);
+  const duplicateContentUrls = new Set(duplicates.nearDuplicateGroups.flat());
+  const duplicateUrls = new Set(duplicates.duplicateUrls);
+  const allFindings = [];
+  const pageResultDocs = [];
+
+  for (const page of pageSnapshots) {
+    const findings = analyzePage(page, {
+      duplicateTitles: duplicates.titles,
+      duplicateDescriptions: duplicates.descriptions,
+      duplicateContentUrls,
+      duplicateUrls
+    });
+    const metadataVersion = Number(page.metadataVersion || 1);
+    const scores = metadataVersion >= 2 ? scoreIssues(findings) : null;
+    allFindings.push(...findings);
+    pageResultDocs.push({
+      owner: job.owner,
+      websiteId: job.websiteId,
+      auditId: audit._id,
+      url: String(page.url || '').slice(0, 2048),
+      snapshot: {
+        url: String(page.url || '').slice(0, 2048),
+        requestedUrl: String(page.requestedUrl || page.url || '').slice(0, 2048),
+        title: String(page.title || '').slice(0, 500),
+        titlePresent: page.titlePresent,
+        canonicalHref: String(page.canonicalHref || '').slice(0, 2048),
+        metaDescription: String(page.metaDescription || '').slice(0, 1000),
+        descriptionPresent: page.descriptionPresent,
+        h1: (page.h1 || []).slice(0, 20).map(x => String(x || '').slice(0, 300)),
+        headings: (page.headings || []).slice(0, 100).map(h => ({ level: Number(h.level), text: String(h.text || '').slice(0, 300) })),
+        robotsMeta: String(page.robotsMeta || '').slice(0, 500),
+        viewport: String(page.viewport || '').slice(0, 500),
+        wordCount: page.wordCount,
+        contentHash: page.contentHash,
+        internalLinks: (page.internalLinks || []).slice(0, 2).map(x => String(x).slice(0, 2048)),
+        images: (page.images || []).slice(0, 40).map(i => ({ url: String(i.url || '').slice(0, 1024), alt: String(i.alt || '').slice(0, 300), width: i.width, height: i.height })),
+        metadataVersion,
+        httpStatus: page.httpStatus
+      },
+      metadataVersion,
+      status: 'completed',
+      scores,
+      issueCount: findings.length,
+      issues: findings,
+      analyzedAt: now
+    });
+  }
+
+  if (pageResultDocs.length) {
+    await SeoPageResult.insertMany(pageResultDocs);
+  }
+  if (allFindings.length) {
+    await SeoIssue.bulkWrite(
+      allFindings.map(issue => ({
+        updateOne: {
+          filter: { owner: job.owner, websiteId: job.websiteId, auditId: audit._id, pageUrl: issue.pageUrl, type: issue.type },
+          update: { $set: { ...issue, owner: job.owner, websiteId: job.websiteId, auditId: audit._id, status: 'open', detectedAt: now, resolvedAt: null } },
+          upsert: true
+        }
+      })),
+      { ordered: false }
+    );
+    const savedIssues = await SeoIssue.find({ owner: job.owner, websiteId: job.websiteId, auditId: audit._id, status: 'open' }).lean();
+    if (savedIssues.length) {
+      await SeoRecommendation.bulkWrite(
+        savedIssues.map(issue => ({
+          updateOne: {
+            filter: { owner: job.owner, websiteId: job.websiteId, auditId: audit._id, issueId: issue._id },
+            update: {
+              $set: {
+                owner: job.owner,
+                websiteId: job.websiteId,
+                auditId: audit._id,
+                issueId: issue._id,
+                pageUrl: issue.pageUrl,
+                type: issue.type,
+                severity: issue.severity,
+                title: issue.type.replaceAll('_', ' '),
+                explanation: issue.explanation,
+                recommendedSolution: issue.recommendedSolution,
+                evidence: issue.evidence,
+                status: 'open'
+              }
+            },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+    }
+  }
+
+  const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+  for (const item of allFindings) counts[item.severity] = (counts[item.severity] || 0) + 1;
+  const overallScores = scoreIssues(allFindings);
+  const completedAt = new Date();
+  await SeoAudit.findOneAndUpdate(
+    { _id: audit._id, owner: job.owner },
+    {
+      $set: {
+        status: coverage.status,
+        completedAt,
+        summary: {
+          ...audit.summary,
+          analyzedPages: pageResultDocs.length,
+          score: coverage.partial ? null : overallScores.overall,
+          categoryScores: coverage.partial ? null : { technical: overallScores.technical, onPage: overallScores.onPage, content: overallScores.content },
+          issueCounts: counts,
+          duplicateContentGroups: duplicates.nearDuplicateGroups.length
+        }
+      }
+    }
+  );
+  return {
+    ok: true,
+    summary: `Completed automated SEO audit across ${pageResultDocs.length} pages (${allFindings.length} issues, score ${coverage.partial ? 'partial' : overallScores.overall}).`
+  };
 }
 
 export async function executeAutomationJob({ jobId = null, actor = null, now = new Date() } = {}) {

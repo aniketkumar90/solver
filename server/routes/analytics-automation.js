@@ -50,6 +50,8 @@ const gscImportSchema = z.object({
   items: z.array(z.object({
     date: z.coerce.date(),
     property: z.string().trim().min(1).max(300),
+    query: z.string().trim().max(300).optional(),
+    page: z.string().trim().max(2048).optional(),
     clicks: z.number().min(0),
     impressions: z.number().min(0),
     ctr: z.number().min(0).max(1),
@@ -61,6 +63,8 @@ const ga4ImportSchema = z.object({
   items: z.array(z.object({
     date: z.coerce.date(),
     property: z.string().trim().min(1).max(300),
+    landingPage: z.string().trim().max(2048).optional(),
+    channel: z.string().trim().max(120).optional(),
     sessions: z.number().min(0),
     users: z.number().min(0),
     pageViews: z.number().min(0)

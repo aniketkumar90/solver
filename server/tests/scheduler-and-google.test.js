@@ -13,6 +13,9 @@ import {
   KeywordHistory,
   Notification,
   OAuthState,
+  SeoAudit,
+  SeoIssue,
+  SeoPageResult,
   SeoRecommendation,
   SystemLog,
   User,
@@ -46,6 +49,8 @@ test('Automation scheduler enforces atomic leasing, duplicate prevention, retrie
     execUpdate: AutomationExecution.findOneAndUpdate,
     websiteFindOne: Website.findOne,
     pageCount: WebsitePage.countDocuments,
+    pageFind: WebsitePage.find,
+    auditFindOne: SeoAudit.findOne,
     recFind: SeoRecommendation.find,
     notifCreate: Notification.create,
     logCreate: SystemLog.create
@@ -58,6 +63,8 @@ test('Automation scheduler enforces atomic leasing, duplicate prevention, retrie
     AutomationExecution.findOneAndUpdate = saved.execUpdate;
     Website.findOne = saved.websiteFindOne;
     WebsitePage.countDocuments = saved.pageCount;
+    WebsitePage.find = saved.pageFind;
+    SeoAudit.findOne = saved.auditFindOne;
     SeoRecommendation.find = saved.recFind;
     Notification.create = saved.notifCreate;
     SystemLog.create = saved.logCreate;
@@ -101,7 +108,9 @@ test('Automation scheduler enforces atomic leasing, duplicate prevention, retrie
     return row;
   };
   Website.findOne = () => ({ lean: async () => ({ owner: ownerId, websiteId: 'SITE-1', name: 'Site 1' }) });
-  WebsitePage.countDocuments = async () => 18;
+  SeoAudit.findOne = () => ({ lean: async () => null });
+  WebsitePage.find = () => ({ sort: () => ({ limit: () => ({ lean: async () => [] }) }) });
+  WebsitePage.countDocuments = async () => 0;
   Notification.create = async doc => { notifications.push(doc); return doc; };
   SystemLog.create = async doc => doc;
 
@@ -325,4 +334,106 @@ test('DST-aware scheduling handles spring-forward gaps, fall-back ambiguity, and
   // 4. Weekly schedule on Monday (1) at 08:30 Asia/Kolkata (+05:30) from Sunday 2026-12-06 10:00Z -> Monday 2026-12-07 03:00Z
   const istWeekly = computeNextExecution('weekly', 'Asia/Kolkata', new Date('2026-12-06T10:00:00.000Z'), { hour: 8, minute: 30, weekday: 1 });
   assert.equal(istWeekly.toISOString(), '2026-12-07T03:00:00.000Z');
+});
+
+test('executeAutomationJob seo_audit runs bounded SeoAudit and persists issues and recommendations', async t => {
+  const saved = {
+    jobUpdate: AutomationJob.findOneAndUpdate,
+    execCreate: AutomationExecution.create,
+    execUpdate: AutomationExecution.findOneAndUpdate,
+    websiteFindOne: Website.findOne,
+    auditFindOne: SeoAudit.findOne,
+    auditCreate: SeoAudit.create,
+    auditUpdate: SeoAudit.findOneAndUpdate,
+    pageFind: WebsitePage.find,
+    pageCount: WebsitePage.countDocuments,
+    pageResultInsert: SeoPageResult.insertMany,
+    issueBulk: SeoIssue.bulkWrite,
+    issueFind: SeoIssue.find,
+    recBulk: SeoRecommendation.bulkWrite,
+    notifCreate: Notification.create,
+    logCreate: SystemLog.create
+  };
+  t.after(() => {
+    AutomationJob.findOneAndUpdate = saved.jobUpdate;
+    AutomationExecution.create = saved.execCreate;
+    AutomationExecution.findOneAndUpdate = saved.execUpdate;
+    Website.findOne = saved.websiteFindOne;
+    SeoAudit.findOne = saved.auditFindOne;
+    SeoAudit.create = saved.auditCreate;
+    SeoAudit.findOneAndUpdate = saved.auditUpdate;
+    WebsitePage.find = saved.pageFind;
+    WebsitePage.countDocuments = saved.pageCount;
+    SeoPageResult.insertMany = saved.pageResultInsert;
+    SeoIssue.bulkWrite = saved.issueBulk;
+    SeoIssue.find = saved.issueFind;
+    SeoRecommendation.bulkWrite = saved.recBulk;
+    Notification.create = saved.notifCreate;
+    SystemLog.create = saved.logCreate;
+  });
+
+  const ownerId = new mongoose.Types.ObjectId();
+  const job = {
+    _id: new mongoose.Types.ObjectId(),
+    owner: ownerId,
+    websiteId: 'SITE-AUDIT',
+    name: 'Automated Audit',
+    taskType: 'seo_audit',
+    frequency: 'daily',
+    timezone: 'UTC',
+    status: 'scheduled',
+    permitted: true,
+    retryCount: 0,
+    maxRetries: 3,
+    nextExecution: new Date(Date.now() - 1000)
+  };
+  const persisted = { audits: [], pageResults: [], issues: [], recs: [] };
+
+  AutomationJob.findOneAndUpdate = async (filter, update) => {
+    if (filter.leaseId && job.leaseId !== filter.leaseId) return null;
+    Object.assign(job, update.$set || {});
+    return job;
+  };
+  AutomationExecution.create = async doc => doc;
+  AutomationExecution.findOneAndUpdate = async () => ({});
+  Website.findOne = () => ({ lean: async () => ({ owner: ownerId, websiteId: 'SITE-AUDIT', name: 'Audit Site' }) });
+  SeoAudit.findOne = () => ({ lean: async () => null });
+  SeoAudit.create = async doc => { const row = { _id: new mongoose.Types.ObjectId(), ...doc }; persisted.audits.push(row); return row; };
+  SeoAudit.findOneAndUpdate = async (_f, u) => { Object.assign(persisted.audits[0], u.$set || {}); return persisted.audits[0]; };
+  WebsitePage.find = () => ({
+    sort: () => ({
+      limit: () => ({
+        lean: async () => [
+          {
+            url: 'https://example.com/',
+            title: '',
+            titlePresent: false,
+            metaDescription: '',
+            descriptionPresent: false,
+            h1: [],
+            metadataVersion: 2,
+            httpStatus: 200
+          }
+        ]
+      })
+    })
+  });
+  WebsitePage.countDocuments = async () => 1;
+  SeoPageResult.insertMany = async docs => { persisted.pageResults.push(...docs); return docs; };
+  SeoIssue.bulkWrite = async ops => {
+    persisted.issues = ops.map((op, i) => ({ _id: new mongoose.Types.ObjectId(), ...op.updateOne.update.$set, seq: i }));
+    return {};
+  };
+  SeoIssue.find = () => ({ lean: async () => persisted.issues });
+  SeoRecommendation.bulkWrite = async ops => { persisted.recs = ops.map(op => op.updateOne.update.$set); return {}; };
+  Notification.create = async doc => doc;
+  SystemLog.create = async doc => doc;
+
+  const res = await executeAutomationJob();
+  assert.equal(res.status, 'completed');
+  assert.equal(persisted.audits.length, 1);
+  assert.equal(persisted.audits[0].status, 'completed');
+  assert.equal(persisted.pageResults.length, 1);
+  assert.ok(persisted.issues.length >= 2);
+  assert.equal(persisted.recs.length, persisted.issues.length);
 });
