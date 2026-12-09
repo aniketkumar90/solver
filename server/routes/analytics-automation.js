@@ -101,11 +101,15 @@ router.get('/websites/:websiteId/analytics/overview', authenticate, async (req, 
     const website = await resolveWebsite(req, res);
     if (!website) return;
     const filter = { owner: website.owner, websiteId: website.websiteId };
-    const [gsc, ga4, keywords] = await Promise.all([
-      GscMetric.find(filter).sort({ date: -1 }).limit(2500).lean(),
+    const [gscDailyRaw, gscDetailRaw, ga4, keywords] = await Promise.all([
+      GscMetric.find({ ...filter, query: '__DAILY_TOTAL__' }).sort({ date: -1 }).limit(365).lean(),
+      GscMetric.find({ ...filter, query: { $ne: '__DAILY_TOTAL__' } }).sort({ date: -1 }).limit(2500).lean(),
       Ga4Metric.find(filter).sort({ date: -1 }).limit(1000).lean(),
       KeywordHistory.find(filter).sort({ date: -1 }).limit(500).lean()
     ]);
+    const gscDaily = gscDailyRaw.filter(r => r.query === '__DAILY_TOTAL__');
+    const gscDetail = gscDetailRaw.filter(r => r.query !== '__DAILY_TOTAL__');
+    const gsc = [...gscDaily, ...gscDetail];
 
     res.json({
       websiteId: website.websiteId,
