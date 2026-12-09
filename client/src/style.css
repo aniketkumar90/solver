@@ -64,17 +64,60 @@
 .alert.error{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
 /* Minimal Premium SOLVER SaaS Surface & Accent System */
 .app-shell{background:#f8fafc}
-.app-header{border-bottom:1px solid rgba(15,23,42,.06);background:rgba(255,255,255,.92);backdrop-filter:blur(8px)}
-.sidebar,.app-sidebar{border-right:1px solid rgba(15,23,42,.06);background:#ffffff}
+.app-header{height:68px;border-bottom:1px solid rgba(15,23,42,.06);background:rgba(255,255,255,.94);backdrop-filter:blur(8px);padding:0 28px}
+.crumb{font-size:13px;font-weight:600;color:#64748b}
+.crumb span{color:#cbd5e1;margin:0 8px}
+.avatar{width:34px;height:34px;border-radius:10px;background:#fff1eb;color:#dc430d;font-weight:700;font-size:12px}
+.header-user{gap:11px}
+.header-user b{font-size:13px;color:#0f172a}
+.header-user small{font-size:11px;color:#64748b}
+.sidebar,.app-sidebar{border-right:1px solid rgba(15,23,42,.06);background:#ffffff;padding:18px 14px}
+.workspace-label{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#94a3b8;padding:14px 12px 6px}
+.side-nav{display:grid;gap:3px}
+.side-link{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;font-size:13px;font-weight:500;color:#475569;border:0;background:transparent;width:100%;text-align:left;transition:all .14s ease}
+.side-link:hover{background:#f8fafc;color:#0f172a}
+.side-link.selected,.sidebar a.active,.app-sidebar a.active,.nav-item.active{background:#fff4ef!important;color:#dc430d!important;border-radius:10px;font-weight:600}
+.side-link.selected svg{color:#f04f16}
+.sidebar-help{background:#f8fafc;border:1px solid rgba(15,23,42,.06);border-radius:12px;padding:12px;gap:10px}
+.sidebar-help svg{color:#f04f16;flex:none}
+.sidebar-help b{font-size:12px;color:#0f172a}
+.sidebar-help small{font-size:11px;color:#64748b}
 .brand-mark{background:#f04f16!important;box-shadow:0 2px 8px rgba(240,79,22,.28)}
 .btn{border-radius:10px;transition:all .16s cubic-bezier(.22,1,.36,1)}
 .btn-dark{background:#f04f16;color:#fff;box-shadow:0 1px 2px rgba(15,23,42,.08),0 4px 12px rgba(240,79,22,.18)}
 .btn-dark:hover{background:#dc430d;box-shadow:0 2px 4px rgba(15,23,42,.1),0 6px 16px rgba(240,79,22,.24)}
 .btn-outline{border:1px solid #e2e8f0;background:#fff;color:#1e293b}
 .btn-outline:hover{border-color:#cbd5e1;background:#f8fafc;color:#0f172a}
+.app-content{padding:28px 32px 56px}
+.page-title{margin-bottom:22px;gap:16px;flex-wrap:wrap}
+.page-title .eyebrow{font-size:11px;color:#f04f16;letter-spacing:.08em}
+.stat-top{font-size:12px;font-weight:600;color:#64748b}
+.stat-top svg{width:32px;height:32px;padding:7px;border-radius:9px;background:#fff4ef;color:#f04f16}
+.stat-card>strong{font-size:26px;color:#0f172a;margin:10px 0 4px}
+.stat-card>small{font-size:12px;color:#64748b}
+.content-grid{gap:18px}
+@media(max-width:980px){.content-grid{grid-template-columns:1fr}}
 .panel{border-radius:16px;border:1px solid rgba(15,23,42,.07);box-shadow:0 1px 3px rgba(15,23,42,.03),0 10px 28px -10px rgba(15,23,42,.06)}
 .panel-heading{border-bottom:1px solid #f1f5f9;padding:18px 20px}
-.sidebar a.active,.app-sidebar a.active,.nav-item.active{background:#fff4ef!important;color:#dc430d!important;border-radius:10px;font-weight:600}
+.text-link{color:#dc430d;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.text-link:hover{color:#b83206}
+.activity-list{padding:6px 18px}
+.activity-row{padding:12px 0;gap:12px;border-bottom:1px solid #f1f5f9}
+.activity-icon{width:32px;height:32px;border-radius:9px;background:#fff4ef;color:#f04f16}
+.activity-row b{font-size:12.5px;color:#0f172a}
+.activity-row small{font-size:11.5px;color:#64748b}
+.system-health-shortcut{padding:16px 20px;margin:0 0 18px;border-radius:14px;gap:14px}
+.system-health-shortcut>span{width:38px;height:38px;border-radius:10px;background:#fff4ef;color:#f04f16}
+.system-health-shortcut b{font-size:13.5px;color:#0f172a}
+.system-health-shortcut small{font-size:12px;color:#64748b}
+.system-health-meta{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:0 0 16px;padding:14px 18px;background:#fff;border:1px solid rgba(15,23,42,.07);border-radius:14px;font-size:12.5px;color:#475569}
+.health-pill{padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:700}
+.health-pill.pass{background:#ecfdf5;color:#065f46}
+.health-pill.fail{background:#fef2f2;color:#991b1b}
+.health-checks{padding:6px 20px}
+.health-check{padding:14px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:16px;font-size:13px}
+.health-check:last-child{border-bottom:0}
+.searchbar{border-radius:10px;border:1px solid #e2e8f0;box-shadow:0 1px 2px rgba(15,23,42,.02)}
 .status.scheduled,.status.connected,.status.applied{background:#e8f8f1;color:#1b7a55}
 .status.paused,.status.pending_approval{background:#fff6e7;color:#a76b14}
 .status.rejected,.status.conflict{background:#fff0ef;color:#b34e45}
