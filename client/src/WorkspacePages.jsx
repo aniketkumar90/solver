@@ -185,6 +185,86 @@ export function AnalyticsPage() {
   );
 }
 
+const GSC_SERIES = [
+  { key: 'clicks', label: 'Total clicks', color: '#1a73e8' },
+  { key: 'impressions', label: 'Total impressions', color: '#7b1fa2' },
+  { key: 'ctr', label: 'Average CTR', color: '#00897b' },
+  { key: 'position', label: 'Average position', color: '#e65100' }
+];
+
+function GscPerformanceChart({ items, activeMetrics }) {
+  const byDate = new Map();
+  for (const row of items || []) {
+    const key = row?.date ? new Date(row.date).toISOString().slice(0, 10) : null;
+    if (!key) continue;
+    const prev = byDate.get(key) || { date: key, clicks: 0, impressions: 0, posSum: 0, count: 0 };
+    prev.clicks += Number(row.clicks || 0);
+    prev.impressions += Number(row.impressions || 0);
+    prev.posSum += Number(row.position || 0);
+    prev.count += 1;
+    byDate.set(key, prev);
+  }
+  const points = [...byDate.values()]
+    .sort((x, y) => x.date.localeCompare(y.date))
+    .slice(-90)
+    .map(p => ({
+      date: p.date,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: p.impressions ? (p.clicks / p.impressions) * 100 : 0,
+      position: p.count ? p.posSum / p.count : 0
+    }));
+
+  if (!points.length) {
+    return <div className="gsc-chart-empty">No Search Console time-series data synced yet for the selected date range.</div>;
+  }
+
+  const enabled = GSC_SERIES.filter(s => activeMetrics[s.key]);
+  if (!enabled.length) {
+    return <div className="gsc-chart-empty">Select at least one metric card above (Clicks, Impressions, CTR, or Position) to view its trend line.</div>;
+  }
+
+  const w = 680, h = 180, padX = 14, padY = 16;
+  const lineFor = key => {
+    const vals = points.map(p => p[key]);
+    const maxVal = Math.max(1, ...vals);
+    return vals.map((v, i) => {
+      const x = points.length === 1 ? w / 2 : padX + (i / (points.length - 1)) * (w - padX * 2);
+      const ratio = key === 'position' ? (1 - Math.min(v, maxVal) / maxVal) : (v / maxVal);
+      const y = h - padY - ratio * (h - padY * 2);
+      return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+    });
+  };
+  const pathFrom = pts => pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
+  const firstPts = lineFor(enabled[0].key);
+  const firstArea = `${pathFrom(firstPts)} L${firstPts[firstPts.length - 1][0]},${h} L${firstPts[0][0]},${h} Z`;
+
+  return (
+    <div className="gsc-chart-box">
+      <div className="gsc-chart-head">
+        <span>Performance · {points[0].date} – {points[points.length - 1].date}</span>
+        <div className="gsc-chart-legend">
+          {enabled.map(s => (
+            <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>
+          ))}
+        </div>
+      </div>
+      <svg className="gsc-chart-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-label="Google Search Console performance chart">
+        <defs>
+          <linearGradient id="gsc-area-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={enabled[0].color} stopOpacity="0.14" />
+            <stop offset="100%" stopColor={enabled[0].color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={firstArea} fill="url(#gsc-area-grad)" />
+        {enabled.map(s => (
+          <path key={s.key} d={pathFrom(lineFor(s.key))} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export function SearchConsolePage() {
   const readOnly = useReadOnly();
   const { websites, websiteId, setWebsiteId, loading, error: siteErr } = useWebsites();
@@ -198,6 +278,9 @@ export function SearchConsolePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [activeMetrics, setActiveMetrics] = useState({ clicks: true, impressions: true, ctr: false, position: false });
+  const [gscTab, setGscTab] = useState('queries');
+  const [gscPage, setGscPage] = useState(1);
   const handledOAuthRef = useRef('');
 
   async function load(id = websiteId) {
@@ -273,12 +356,44 @@ export function SearchConsolePage() {
   const avgCtr = gscTotals.impressions ? ((gscTotals.clicks / gscTotals.impressions) * 100).toFixed(1) : '0.0';
   const avgPos = gscItems.length ? (gscTotals.posSum / gscItems.length).toFixed(1) : '0.0';
 
+  const aggregateBy = keyFn => {
+    const map = new Map();
+    for (const r of gscItems) {
+      const k = keyFn(r);
+      const prev = map.get(k) || { label: k, clicks: 0, impressions: 0, posSum: 0, count: 0 };
+      prev.clicks += Number(r.clicks || 0);
+      prev.impressions += Number(r.impressions || 0);
+      prev.posSum += Number(r.position || 0);
+      prev.count += 1;
+      map.set(k, prev);
+    }
+    return [...map.values()]
+      .map(x => ({
+        ...x,
+        ctr: x.impressions ? x.clicks / x.impressions : 0,
+        position: x.count ? x.posSum / x.count : 0
+      }))
+      .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
+  };
+
+  const tabRows = gscTab === 'queries'
+    ? aggregateBy(r => r.query || 'All queries')
+    : gscTab === 'pages'
+      ? aggregateBy(r => r.page || r.property || '/')
+      : gscItems;
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(tabRows.length / pageSize));
+  const safePage = Math.min(gscPage, totalPages);
+  const pagedRows = tabRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const toggleMetric = key => setActiveMetrics(prev => ({ ...prev, [key]: !prev[key] }));
+
   return (
     <section className="panel">
       <div className="panel-heading"><div><h1>Search Console</h1><p>Google Search Console OAuth connection, properties, queries, pages, clicks, impressions, CTR, and position.</p></div></div>
       {(siteErr || error) && <div className="alert error">{siteErr || error}</div>}
       {notice && <div className="alert success">{notice}</div>}
-      {loading ? <p>Loading…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={setWebsiteId} />}
+      {loading ? <p>Loading…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={id => { setGscPage(1); setWebsiteId(id); }} />}
       {gStatus && (
         <div className="panel-actions">
           <span>Status: <b>{gStatus.connected ? 'Connected' : gStatus.pendingExternalCredentials ? 'Pending Google OAuth client credentials' : 'Not connected'}</b></span>
@@ -296,14 +411,72 @@ export function SearchConsolePage() {
       )}
       {properties.length > 0 && <ul>{properties.map(p => <li key={p.siteUrl}>{p.siteUrl} ({p.permissionLevel})</li>)}</ul>}
       <div className="stats-grid">
-        <div className="panel gsc-kpi-card clicks"><h3>Total clicks</h3><strong>{gscItems.length ? gscTotals.clicks.toLocaleString() : '0'}</strong><small>{gscItems.length ? 'Synced Search Console clicks' : 'Sync to load clicks'}</small></div>
-        <div className="panel gsc-kpi-card impressions"><h3>Total impressions</h3><strong>{gscItems.length ? gscTotals.impressions.toLocaleString() : '0'}</strong><small>{gscItems.length ? 'Synced Search Console impressions' : 'Sync to load impressions'}</small></div>
-        <div className="panel gsc-kpi-card ctr"><h3>Average CTR</h3><strong>{`${avgCtr}%`}</strong><small>Clicks / Impressions</small></div>
-        <div className="panel gsc-kpi-card position"><h3>Average position</h3><strong>{avgPos}</strong><small>Mean search ranking</small></div>
+        <button type="button" aria-pressed={activeMetrics.clicks} onClick={() => toggleMetric('clicks')} className={`panel gsc-kpi-card clicks ${activeMetrics.clicks ? 'active' : ''}`}>
+          <h3>{activeMetrics.clicks ? '☑' : '☐'} Total clicks</h3>
+          <strong>{gscItems.length ? gscTotals.clicks.toLocaleString() : '0'}</strong>
+          <small>{gscItems.length ? 'Click to toggle on chart' : 'Sync to load clicks'}</small>
+        </button>
+        <button type="button" aria-pressed={activeMetrics.impressions} onClick={() => toggleMetric('impressions')} className={`panel gsc-kpi-card impressions ${activeMetrics.impressions ? 'active' : ''}`}>
+          <h3>{activeMetrics.impressions ? '☑' : '☐'} Total impressions</h3>
+          <strong>{gscItems.length ? gscTotals.impressions.toLocaleString() : '0'}</strong>
+          <small>{gscItems.length ? 'Click to toggle on chart' : 'Sync to load impressions'}</small>
+        </button>
+        <button type="button" aria-pressed={activeMetrics.ctr} onClick={() => toggleMetric('ctr')} className={`panel gsc-kpi-card ctr ${activeMetrics.ctr ? 'active' : ''}`}>
+          <h3>{activeMetrics.ctr ? '☑' : '☐'} Average CTR</h3>
+          <strong>{`${avgCtr}%`}</strong>
+          <small>Clicks / Impressions</small>
+        </button>
+        <button type="button" aria-pressed={activeMetrics.position} onClick={() => toggleMetric('position')} className={`panel gsc-kpi-card position ${activeMetrics.position ? 'active' : ''}`}>
+          <h3>{activeMetrics.position ? '☑' : '☐'} Average position</h3>
+          <strong>{avgPos}</strong>
+          <small>Mean search ranking</small>
+        </button>
       </div>
-      <TrendChart items={gscItems} primaryKey="clicks" secondaryKey="impressions" primaryLabel="Clicks" secondaryLabel="Impressions" primaryColor="#1a73e8" secondaryColor="#7b1fa2" />
-      {gscItems.length > 0 ? (
-        <div className="table-scroll"><table><thead><tr><th>Date</th><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>{gscItems.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : 'N/A'}</td><td>{r.query || 'All queries'}</td><td>{r.page || r.property || '/'}</td><td>{r.clicks ?? 0}</td><td>{r.impressions ?? 0}</td><td>{((r.ctr || 0) * 100).toFixed(2)}%</td><td>{Number(r.position || 0).toFixed(1)}</td></tr>)}</tbody></table></div>
+      <GscPerformanceChart items={gscItems} activeMetrics={activeMetrics} />
+      <div className="gsc-tabs" role="tablist">
+        {[['queries', 'Queries'], ['pages', 'Pages'], ['daily', 'Daily rows']].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={gscTab === key} className={`gsc-tab ${gscTab === key ? 'active' : ''}`} onClick={() => { setGscTab(key); setGscPage(1); }}>{label}</button>
+        ))}
+      </div>
+      {pagedRows.length > 0 ? (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {gscTab === 'daily' && <th>Date</th>}
+                  <th>{gscTab === 'pages' ? 'Top pages' : 'Top queries'}</th>
+                  {gscTab === 'daily' && <th>Page</th>}
+                  <th>Clicks</th>
+                  <th>Impressions</th>
+                  <th>CTR</th>
+                  <th>Position</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedRows.map((r, i) => (
+                  <tr key={r._id || r.label || i}>
+                    {gscTab === 'daily' && <td>{r.date ? new Date(r.date).toLocaleDateString() : 'N/A'}</td>}
+                    <td>{gscTab === 'daily' ? (r.query || 'All queries') : r.label}</td>
+                    {gscTab === 'daily' && <td>{r.page || r.property || '/'}</td>}
+                    <td>{Number(r.clicks ?? 0).toLocaleString()}</td>
+                    <td>{Number(r.impressions ?? 0).toLocaleString()}</td>
+                    <td>{((r.ctr || 0) * 100).toFixed(2)}%</td>
+                    <td>{Number(r.position || 0).toFixed(1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="website-pagination">
+            <small>Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, tabRows.length)} of {tabRows.length}</small>
+            <div>
+              <button type="button" className="btn btn-small btn-outline" disabled={safePage <= 1} onClick={() => setGscPage(p => Math.max(1, p - 1))}>Previous</button>
+              <span>Page {safePage} of {totalPages}</span>
+              <button type="button" className="btn btn-small btn-outline" disabled={safePage >= totalPages} onClick={() => setGscPage(p => Math.min(totalPages, p + 1))}>Next</button>
+            </div>
+          </div>
+        </>
       ) : <p>No Search Console rows synced yet.</p>}
       {!readOnly && websiteId && (
         <form onSubmit={importGscRows}>

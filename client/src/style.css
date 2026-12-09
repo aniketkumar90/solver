@@ -36,11 +36,20 @@
 .stats-grid .panel h3{margin:0;font-size:12px;font-weight:600;color:#64748b;letter-spacing:.01em}
 .stats-grid .panel strong{display:block;font:800 26px Manrope,sans-serif;margin:8px 0 4px;color:#0f172a;letter-spacing:-.03em}
 .stats-grid .panel small{display:block;font-size:12px;color:#64748b}
-.gsc-kpi-card{border-top:3px solid #e2e8f0!important}
+.gsc-kpi-card{border-top:3px solid #e2e8f0!important;text-align:left;cursor:pointer;width:100%}
 .gsc-kpi-card.clicks{border-top-color:#1a73e8!important}
 .gsc-kpi-card.impressions{border-top-color:#7b1fa2!important}
 .gsc-kpi-card.ctr{border-top-color:#00897b!important}
-.gsc-kpi-card.position{border-top-color:#f05a1a!important}
+.gsc-kpi-card.position{border-top-color:#e65100!important}
+.gsc-kpi-card.clicks.active{background:#1a73e8!important;border-color:#1a73e8!important}
+.gsc-kpi-card.impressions.active{background:#7b1fa2!important;border-color:#7b1fa2!important}
+.gsc-kpi-card.ctr.active{background:#00897b!important;border-color:#00897b!important}
+.gsc-kpi-card.position.active{background:#e65100!important;border-color:#e65100!important}
+.gsc-kpi-card.active h3,.gsc-kpi-card.active strong,.gsc-kpi-card.active small{color:#fff!important}
+.gsc-tabs{display:flex;gap:8px;margin:16px 18px 4px;border-bottom:1px solid #e2e8f0}
+.gsc-tab{background:transparent;border:0;border-bottom:2px solid transparent;padding:10px 14px;font-size:13px;font-weight:600;color:#64748b;transition:all .14s ease}
+.gsc-tab:hover{color:#0f172a}
+.gsc-tab.active{color:#1a73e8;border-bottom-color:#1a73e8}
 .gsc-chart-box{border:1px solid rgba(15,23,42,.07);border-radius:14px;background:#ffffff;padding:18px 20px;margin-top:14px;margin-bottom:18px;box-shadow:0 1px 2px rgba(15,23,42,.02)}
 .gsc-chart-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;font-size:12.5px;font-weight:700;color:#0f172a}
 .gsc-chart-legend{display:flex;gap:16px;font-size:12px;font-weight:600;color:#475569}
