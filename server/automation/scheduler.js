@@ -19,6 +19,10 @@ import { analyzePage, assignDuplicateIssues, scoreIssues } from '../seo/analyzer
 import { summarizeCoverage } from '../seo/summary.js';
 import { buildDeterministicSeoFix } from '../seo/optimizer.js';
 import { computeFieldDiff, computeSnapshotHash } from '../integrations/website-connectors/adapters/proposal-helpers.js';
+import { resolveActiveCredentialSecret, updateWebsiteCredential } from '../integrations/website-connectors/credential-service.js';
+import { SafeApiHttpClient } from '../integrations/website-connectors/security/safe-api-http.js';
+import { getGoogleOAuthConfig, refreshGoogleToken } from '../integrations/google/google-oauth.js';
+import { fetchGa4Properties, fetchGscProperties, syncGa4OrganicReport, syncGscSearchAnalytics } from '../integrations/google/google-sync.js';
 
 export const AUTOMATION_LEASE_MS = 90_000;
 
@@ -229,11 +233,88 @@ async function runTaskLogic(job, website) {
   }
 
   if (taskType === 'analytics_sync') {
-    const hasGoogleCred = await WebsiteCredential.findOne({ ...scope, integrationKey: { $in: ['google-gsc', 'google-ga4'] }, status: 'active' }).lean();
-    if (!hasGoogleCred) {
+    const cred = await WebsiteCredential.findOne({
+      ...scope,
+      integrationKey: { $in: ['google-gsc', 'google-ga4'] },
+      keyName: 'oauth_access_token',
+      status: 'active'
+    }).lean();
+    if (!cred) {
       return { ok: true, summary: 'Google OAuth credential not configured; analytics sync remains pending authorization.' };
     }
-    return { ok: true, summary: 'Google OAuth credential active and ready for Search Console / GA4 sync.' };
+
+    const httpClient = new SafeApiHttpClient();
+    const accessSecret = await resolveActiveCredentialSecret({
+      owner: job.owner,
+      websiteId: job.websiteId,
+      environmentId: cred.environmentId,
+      integrationKey: cred.integrationKey,
+      keyName: 'oauth_access_token'
+    });
+    let accessToken = accessSecret?.value;
+    if (!accessToken) {
+      return { ok: true, summary: 'Google OAuth access token could not be resolved; re-authorization required.' };
+    }
+
+    const endDate = new Date().toISOString().slice(0, 10);
+    const startDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const siteHost = (() => { try { return new URL(website.url).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+
+    const runWithRefresh = async fn => {
+      try {
+        return await fn(accessToken);
+      } catch (err) {
+        if (err?.code !== 'AUTHENTICATION_FAILED' || !getGoogleOAuthConfig().configured) throw err;
+        const refreshSecret = await resolveActiveCredentialSecret({
+          owner: job.owner,
+          websiteId: job.websiteId,
+          environmentId: cred.environmentId,
+          integrationKey: cred.integrationKey,
+          keyName: 'oauth_refresh_token'
+        }).catch(() => null);
+        if (!refreshSecret?.value) throw err;
+        const refreshed = await refreshGoogleToken({ refreshToken: refreshSecret.value, httpClient });
+        if (!refreshed?.accessToken) throw err;
+        accessToken = refreshed.accessToken;
+        await updateWebsiteCredential({
+          owner: job.owner,
+          websiteId: job.websiteId,
+          environmentId: cred.environmentId,
+          credentialId: cred.credentialId,
+          actor: job.owner,
+          secret: accessToken
+        }).catch(() => {});
+        return await fn(accessToken);
+      }
+    };
+
+    let gscRows = 0;
+    let ga4Rows = 0;
+    const gscProps = await runWithRefresh(tok => fetchGscProperties({ accessToken: tok, httpClient }));
+    if (gscProps.length) {
+      const matched = gscProps.find(p => siteHost && String(p.siteUrl || '').includes(siteHost)) || gscProps[0];
+      const gscRes = await runWithRefresh(tok =>
+        syncGscSearchAnalytics({ owner: job.owner, websiteId: job.websiteId, propertyUrl: matched.siteUrl, startDate, endDate, accessToken: tok, httpClient })
+      );
+      gscRows = gscRes.syncedRows || 0;
+    }
+
+    try {
+      const ga4Props = await runWithRefresh(tok => fetchGa4Properties({ accessToken: tok, httpClient }));
+      if (ga4Props.length) {
+        const ga4Res = await runWithRefresh(tok =>
+          syncGa4OrganicReport({ owner: job.owner, websiteId: job.websiteId, propertyId: ga4Props[0].propertyId, startDate, endDate, accessToken: tok, httpClient })
+        );
+        ga4Rows = ga4Res.syncedRows || 0;
+      }
+    } catch {
+      // GA4 is optional; GSC sync result is still preserved
+    }
+
+    return {
+      ok: true,
+      summary: `Synced ${gscRows} Search Console rows and ${ga4Rows} GA4 rows (${startDate} to ${endDate}).`
+    };
   }
 
   // seo_audit: run bounded SEO analysis over discovered pages and persist audit, issues & recommendations

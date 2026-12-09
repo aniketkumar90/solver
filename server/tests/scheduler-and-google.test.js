@@ -437,3 +437,62 @@ test('executeAutomationJob seo_audit runs bounded SeoAudit and persists issues a
   assert.ok(persisted.issues.length >= 2);
   assert.equal(persisted.recs.length, persisted.issues.length);
 });
+
+test('Website partial unique indexes exclude soft-removed websites and analytics_sync checks Vault credential cleanly', async t => {
+  const indexes = Website.schema.indexes();
+  const urlIdx = indexes.find(([, opts]) => opts.name === 'owner_1_url_1');
+  const normIdx = indexes.find(([, opts]) => opts.name === 'owner_1_normalizedUrl_1');
+  assert.deepEqual(urlIdx?.[1]?.partialFilterExpression, { isActive: true });
+  assert.deepEqual(normIdx?.[1]?.partialFilterExpression, { isActive: true, normalizedUrl: { $type: 'string' } });
+
+  const saved = {
+    jobUpdate: AutomationJob.findOneAndUpdate,
+    execCreate: AutomationExecution.create,
+    execUpdate: AutomationExecution.findOneAndUpdate,
+    websiteFindOne: Website.findOne,
+    credFindOne: WebsiteCredential.findOne,
+    notifCreate: Notification.create,
+    logCreate: SystemLog.create
+  };
+  t.after(() => {
+    AutomationJob.findOneAndUpdate = saved.jobUpdate;
+    AutomationExecution.create = saved.execCreate;
+    AutomationExecution.findOneAndUpdate = saved.execUpdate;
+    Website.findOne = saved.websiteFindOne;
+    WebsiteCredential.findOne = saved.credFindOne;
+    Notification.create = saved.notifCreate;
+    SystemLog.create = saved.logCreate;
+  });
+
+  const ownerId = new mongoose.Types.ObjectId();
+  const job = {
+    _id: new mongoose.Types.ObjectId(),
+    owner: ownerId,
+    websiteId: 'SITE-SYNC',
+    name: 'Daily Sync',
+    taskType: 'analytics_sync',
+    frequency: 'daily',
+    timezone: 'UTC',
+    status: 'scheduled',
+    permitted: true,
+    retryCount: 0,
+    maxRetries: 3,
+    nextExecution: new Date(Date.now() - 1000)
+  };
+  let lastSummary = '';
+  AutomationJob.findOneAndUpdate = async (filter, update) => {
+    if (filter.leaseId && job.leaseId !== filter.leaseId) return null;
+    Object.assign(job, update.$set || {});
+    return job;
+  };
+  AutomationExecution.create = async doc => doc;
+  AutomationExecution.findOneAndUpdate = async (_f, u) => { lastSummary = u.$set?.summary || ''; return {}; };
+  Website.findOne = () => ({ lean: async () => ({ owner: ownerId, websiteId: 'SITE-SYNC', url: 'https://example.com' }) });
+  WebsiteCredential.findOne = () => ({ lean: async () => null });
+  Notification.create = async doc => doc;
+  SystemLog.create = async doc => doc;
+
+  const res = await executeAutomationJob();
+  assert.equal(res.status, 'completed');
+  assert.match(lastSummary, /pending authorization/);
+});
