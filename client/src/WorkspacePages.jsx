@@ -254,6 +254,7 @@ export function KeywordsPage() {
   const [editingId, setEditingId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   async function load(id = websiteId) {
     if (!id) return;
@@ -279,10 +280,20 @@ export function KeywordsPage() {
     catch (e) { setError(e.response?.data?.error || 'Could not delete keyword.'); } finally { setBusy(false); }
   }
 
+  async function autoDiscover() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const r = await api.post(`/websites/${websiteId}/keywords/auto-discover`, {});
+      setNotice(`Extracted ${r.data.added} keywords from ${r.data.totalPages} discovered pages (${r.data.skipped} skipped as already mapped).`);
+      await load();
+    } catch (e) { setError(e.response?.data?.error || 'Could not auto-extract keywords.'); } finally { setBusy(false); }
+  }
+
   return (
     <section className="panel">
       <div className="panel-heading"><div><h1>Keywords</h1><p>Keyword tracking, search intent, URL mapping, cannibalization, and content gap analysis.</p></div></div>
       {(siteErr || error) && <div className="alert error">{siteErr || error}</div>}
+      {notice && <div className="alert success">{notice}</div>}
       {loading ? <p>Loading…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={setWebsiteId} />}
       {!readOnly && websiteId && (
         <form onSubmit={saveKeyword}>
@@ -292,6 +303,7 @@ export function KeywordsPage() {
           <label>Target URL<input value={targetUrl} onChange={e => setTargetUrl(e.target.value)} placeholder="https://example.com/page" /></label>
           <div className="panel-actions">
             <button className="btn btn-dark" disabled={busy}>{editingId ? 'Update keyword' : 'Add keyword'}</button>
+            <button type="button" className="btn btn-outline" disabled={busy} onClick={autoDiscover}>Auto-extract from discovered pages</button>
             {editingId && <button type="button" className="btn btn-outline" onClick={() => { setEditingId(''); setKeyword(''); setTargetUrl(''); }}>Cancel</button>}
           </div>
         </form>

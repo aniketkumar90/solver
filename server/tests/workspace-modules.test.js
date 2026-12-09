@@ -170,3 +170,67 @@ test('workspace modules cover Keywords, Backups verification, History pagination
     assert.equal((await prof.json()).user.name, 'Updated Name');
   });
 });
+
+test('POST /websites/:websiteId/keywords/auto-discover extracts keywords, infers intent, and skips duplicates', async t => {
+  const prevSecret = process.env.JWT_SECRET;
+  const saved = {
+    userFindById: User.findById,
+    websiteFindOne: Website.findOne,
+    pageFind: WebsitePage.find,
+    kwFind: KeywordHistory.find,
+    kwInsert: KeywordHistory.insertMany,
+    logCreate: SystemLog.create
+  };
+  t.after(() => {
+    process.env.JWT_SECRET = prevSecret;
+    User.findById = saved.userFindById;
+    Website.findOne = saved.websiteFindOne;
+    WebsitePage.find = saved.pageFind;
+    KeywordHistory.find = saved.kwFind;
+    KeywordHistory.insertMany = saved.kwInsert;
+    SystemLog.create = saved.logCreate;
+  });
+
+  process.env.JWT_SECRET = 'kw-auto-test-secret';
+  const ownerId = new mongoose.Types.ObjectId();
+  User.findById = () => ({ select: async () => ({ _id: ownerId, role: 'website_manager', status: 'active' }) });
+  Website.findOne = async () => ({ owner: ownerId, websiteId: 'SITE-KW' });
+
+  const discovered = [
+    { url: 'https://dleducationconnect.in/', title: 'Distance Education Admission | DL Connect', h1: ['Distance Education Admission 2026'] },
+    { url: 'https://dleducationconnect.in/courses/distance-mba', title: 'Distance MBA Fees & Eligibility | DL Connect', h1: ['Distance MBA Program'] },
+    { url: 'https://dleducationconnect.in/already-mapped', title: 'Existing Keyword', h1: ['Existing Keyword'] }
+  ];
+  const existingKws = [
+    { keyword: 'existing keyword', targetUrl: 'https://dleducationconnect.in/already-mapped' }
+  ];
+  const insertedDocs = [];
+
+  WebsitePage.find = () => ({ sort: () => ({ limit: () => ({ lean: async () => discovered }) }) });
+  KeywordHistory.find = () => ({ select: () => ({ lean: async () => existingKws }) });
+  KeywordHistory.insertMany = async docs => { insertedDocs.push(...docs); return docs; };
+  SystemLog.create = async doc => doc;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', workspaceModuleRoutes);
+  const token = jwt.sign({ sub: String(ownerId) }, process.env.JWT_SECRET, { expiresIn: '5m' });
+
+  await withServer(app, async base => {
+    const res = await fetch(`${base}/api/websites/SITE-KW/keywords/auto-discover`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: '{}'
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.added, 2);
+    assert.equal(data.skipped, 1);
+    assert.equal(data.totalPages, 3);
+    assert.equal(insertedDocs[0].keyword, 'distance education admission 2026');
+    assert.equal(insertedDocs[0].intent, 'transactional');
+    assert.equal(insertedDocs[1].keyword, 'distance mba program');
+    assert.equal(insertedDocs[1].group, 'courses');
+    assert.equal(insertedDocs[1].intent, 'commercial');
+  });
+});

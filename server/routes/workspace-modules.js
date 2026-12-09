@@ -19,6 +19,7 @@ import { allowRoles, authenticate } from '../middleware/auth.js';
 import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { computeSnapshotHash } from '../integrations/website-connectors/adapters/proposal-helpers.js';
 import { runAiSeoAgent } from '../seo/ai-agent.js';
+import { autoDiscoverKeywords } from '../seo/keyword-extractor.js';
 
 const router = Router();
 const writeRoles = allowRoles('website_manager', 'super_admin');
@@ -103,6 +104,24 @@ router.delete('/websites/:websiteId/keywords/:keywordId', authenticate, writeRol
     const deleted = await KeywordHistory.deleteOne({ _id: req.params.keywordId, owner: website.owner, websiteId: website.websiteId });
     if (!deleted.deletedCount) return res.status(404).json({ error: 'Keyword not found.' });
     res.json({ deleted: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/keywords/auto-discover', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const result = await autoDiscoverKeywords({ owner: website.owner, websiteId: website.websiteId });
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'keywords.auto_discovered',
+      targetType: 'Website',
+      targetId: website.websiteId,
+      details: { added: result.added, skipped: result.skipped, totalPages: result.totalPages }
+    });
+    res.json(result);
   } catch (error) {
     next(error);
   }
