@@ -30,7 +30,7 @@ export async function syncGscSearchAnalytics({ owner, websiteId, propertyUrl, st
       allowedPathPrefixes: ['/webmasters/v3/'],
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
-      body: { startDate, endDate, dimensions, rowLimit },
+      body: { startDate, endDate, dimensions, rowLimit, dataState: 'all' },
       readOnly: false
     });
     if (res.status < 200 || res.status >= 300) {

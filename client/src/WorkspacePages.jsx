@@ -193,6 +193,7 @@ const GSC_SERIES = [
 ];
 
 function GscPerformanceChart({ items, activeMetrics }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
   const byDate = new Map();
   for (const row of items || []) {
     const key = row?.date ? new Date(row.date).toISOString().slice(0, 10) : null;
@@ -224,13 +225,13 @@ function GscPerformanceChart({ items, activeMetrics }) {
     return <div className="gsc-chart-empty">Select at least one metric card above (Clicks, Impressions, CTR, or Position) to view its trend line.</div>;
   }
 
-  const w = 680, h = 180, padX = 14, padY = 16;
+  const w = 680, h = 180, padX = 10, padY = 14;
+  const maxByKey = key => Math.max(1, ...points.map(p => p[key]));
   const lineFor = key => {
-    const vals = points.map(p => p[key]);
-    const maxVal = Math.max(1, ...vals);
-    return vals.map((v, i) => {
+    const maxVal = maxByKey(key);
+    return points.map((p, i) => {
       const x = points.length === 1 ? w / 2 : padX + (i / (points.length - 1)) * (w - padX * 2);
-      const ratio = key === 'position' ? (1 - Math.min(v, maxVal) / maxVal) : (v / maxVal);
+      const ratio = key === 'position' ? (1 - Math.min(p[key], maxVal) / maxVal) : (p[key] / maxVal);
       const y = h - padY - ratio * (h - padY * 2);
       return [Number(x.toFixed(1)), Number(y.toFixed(1))];
     });
@@ -238,6 +239,23 @@ function GscPerformanceChart({ items, activeMetrics }) {
   const pathFrom = pts => pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
   const firstPts = lineFor(enabled[0].key);
   const firstArea = `${pathFrom(firstPts)} L${firstPts[firstPts.length - 1][0]},${h} L${firstPts[0][0]},${h} Z`;
+
+  const fmtCompact = n => n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : String(Math.round(n));
+  const leftMax = activeMetrics.clicks ? maxByKey('clicks') : maxByKey(enabled[0].key);
+  const rightMax = activeMetrics.impressions ? maxByKey('impressions') : null;
+  const axisTickCount = Math.min(6, points.length);
+  const axisTicks = Array.from({ length: axisTickCount }, (_, i) => {
+    const idx = axisTickCount === 1 ? 0 : Math.round((i / (axisTickCount - 1)) * (points.length - 1));
+    return points[idx].date;
+  });
+
+  const handleMove = e => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const rel = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    setHoverIdx(Math.round(rel * (points.length - 1)));
+  };
+  const hovered = hoverIdx !== null ? points[hoverIdx] : null;
+  const hoverX = hoverIdx !== null ? (points.length === 1 ? w / 2 : padX + (hoverIdx / (points.length - 1)) * (w - padX * 2)) : null;
 
   return (
     <div className="gsc-chart-box">
@@ -249,22 +267,52 @@ function GscPerformanceChart({ items, activeMetrics }) {
           ))}
         </div>
       </div>
-      <svg className="gsc-chart-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-label="Google Search Console performance chart">
-        <defs>
-          <linearGradient id="gsc-area-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={enabled[0].color} stopOpacity="0.14" />
-            <stop offset="100%" stopColor={enabled[0].color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={firstArea} fill="url(#gsc-area-grad)" />
-        {enabled.map(s => (
-          <path key={s.key} d={pathFrom(lineFor(s.key))} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        ))}
-      </svg>
+      <div className="gsc-chart-grid">
+        <div className="gsc-yaxis">
+          <span>{fmtCompact(leftMax)}</span>
+          <span>{fmtCompact(leftMax / 2)}</span>
+          <span>0</span>
+        </div>
+        <div className="gsc-chart-stage" onMouseMove={handleMove} onMouseLeave={() => setHoverIdx(null)}>
+          <svg className="gsc-chart-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-label="Google Search Console performance chart">
+            <defs>
+              <linearGradient id="gsc-area-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={enabled[0].color} stopOpacity="0.14" />
+                <stop offset="100%" stopColor={enabled[0].color} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={firstArea} fill="url(#gsc-area-grad)" />
+            {enabled.map(s => (
+              <path key={s.key} d={pathFrom(lineFor(s.key))} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            ))}
+            {hoverX !== null && (
+              <line x1={hoverX} y1={0} x2={hoverX} y2={h} stroke="#94a3b8" strokeWidth="1.2" />
+            )}
+            {hoverIdx !== null && enabled.map(s => {
+              const pt = lineFor(s.key)[hoverIdx];
+              return pt ? <circle key={s.key} cx={pt[0]} cy={pt[1]} r="4" fill={s.color} stroke="#fff" strokeWidth="1.5" /> : null;
+            })}
+          </svg>
+          {hovered && (
+            <div className="gsc-tooltip" style={{ left: hoverIdx > points.length / 2 ? '12px' : 'auto', right: hoverIdx > points.length / 2 ? 'auto' : '12px' }}>
+              <b>{hovered.date}</b>
+              <span>Clicks: <b>{hovered.clicks.toLocaleString()}</b></span>
+              <span>Impressions: <b>{hovered.impressions.toLocaleString()}</b></span>
+              <span>CTR: <b>{hovered.ctr.toFixed(1)}%</b></span>
+              <span>Position: <b>{hovered.position.toFixed(1)}</b></span>
+            </div>
+          )}
+        </div>
+        {rightMax !== null && (
+          <div className="gsc-yaxis right">
+            <span>{fmtCompact(rightMax)}</span>
+            <span>{fmtCompact(rightMax / 2)}</span>
+            <span>0</span>
+          </div>
+        )}
+      </div>
       <div className="gsc-chart-axis">
-        <span>{points[0].date}</span>
-        {points.length > 2 && <span>{points[Math.floor(points.length / 2)].date}</span>}
-        <span>{points[points.length - 1].date}</span>
+        {axisTicks.map((d, i) => <span key={`${d}-${i}`}>{d}</span>)}
       </div>
     </div>
   );
@@ -353,11 +401,12 @@ export function SearchConsolePage() {
   }
 
   const rawGscItems = overview?.gsc?.items || [];
-  const activeProperty = propertyUrl.trim() && rawGscItems.some(x => x.property === propertyUrl.trim())
+  const syncedProperties = [...new Set(rawGscItems.map(x => x.property).filter(Boolean))];
+  const activeProperty = propertyUrl.trim() && syncedProperties.includes(propertyUrl.trim())
     ? propertyUrl.trim()
-    : '';
+    : (syncedProperties[0] || '');
   const gscItems = rawGscItems.filter(x => {
-    if (activeProperty && x.property !== activeProperty) return false;
+    if (activeProperty && x.property && x.property !== activeProperty) return false;
     if (!x.date) return true;
     const iso = new Date(x.date).toISOString().slice(0, 10);
     if (startDate && iso < startDate) return false;
@@ -442,7 +491,7 @@ export function SearchConsolePage() {
       )}
       {properties.length > 0 && <ul>{properties.map(p => <li key={p.siteUrl}>{p.siteUrl} ({p.permissionLevel})</li>)}</ul>}
       <div className="panel-actions">
-        {[[7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
+        {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
           <button key={d} type="button" className="btn btn-small btn-outline" onClick={() => setQuickRange(d)}>{label}</button>
         ))}
       </div>
