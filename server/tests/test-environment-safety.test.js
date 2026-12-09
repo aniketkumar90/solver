@@ -37,6 +37,17 @@ test('test database guard rejects production and unconfirmed Atlas permissions',
   assert.throws(() => assertSafeTestEnvironment({ ...base, SOLVER_TEST_DB_USER_RESTRICTED_TO_PREVIEW: 'false' }), { code: 'ATLAS_PREVIEW_ISOLATION_CONFIRMATION_REQUIRED' });
 });
 
+test('Preview guard rejects wrong and production database names without exposing URI',()=>{
+  for(const name of ['solver','production','solver_preview_extra'])assert.throws(()=>assertSafeTestEnvironment({...base,MONGODB_URI:`mongodb://user:secret@localhost/${name}`}),{code:'ISOLATED_PREVIEW_DATABASE_REQUIRED'});
+  assert.throws(()=>assertSafeTestEnvironment({...base,MONGODB_URI:'mongodb://localhost/solver_preview?dbName=production'}),{code:'ISOLATED_PREVIEW_DATABASE_REQUIRED'});
+});
+
+test('Preview guard rejects each missing confirmation and any enabled Vercel runtime',()=>{
+  for(const key of ['SOLVER_TEST_DB_TARGET','SOLVER_TEST_DB_ISOLATION_CONFIRMED','SOLVER_TEST_DB_USER_RESTRICTED_TO_PREVIEW']){const env={...base};delete env[key];assert.throws(()=>assertSafeTestEnvironment(env));}
+  assert.throws(()=>assertSafeTestEnvironment({...base,VERCEL:'1'}),{code:'TEST_RUNTIME_NOT_LOCAL'});
+  assert.throws(()=>assertSafeTestEnvironment({...base,VERCEL:'true'}),{code:'TEST_RUNTIME_NOT_LOCAL'});
+});
+
 test('test database guard rejects a missing URI or missing isolation confirmation', () => {
   assert.throws(() => assertSafeTestEnvironment({ ...base, MONGODB_URI: '' }), { code: 'ISOLATED_PREVIEW_DATABASE_REQUIRED' });
   assert.throws(() => assertSafeTestEnvironment({ ...base, SOLVER_TEST_DB_ISOLATION_CONFIRMED: 'false' }), { code: 'ATLAS_PREVIEW_ISOLATION_CONFIRMATION_REQUIRED' });

@@ -1,0 +1,409 @@
+import { timingSafeEqual } from 'node:crypto';
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  AutomationExecution,
+  AutomationJob,
+  Ga4Metric,
+  GscMetric,
+  KeywordHistory,
+  Notification,
+  SystemLog,
+  Website,
+  WebsiteCredential,
+  WebsiteEnvironment,
+  WebsiteIntegration,
+  WebsitePage
+} from '../models/index.js';
+import { allowRoles, authenticate } from '../middleware/auth.js';
+import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
+import { computeNextExecution, executeAutomationJob, validateTimezone } from '../automation/scheduler.js';
+
+const router = Router();
+const writeRoles = allowRoles('website_manager', 'super_admin');
+
+const jobCreateSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  taskType: z.enum(['seo_audit', 'seo_proposals', 'analytics_sync', 'backup_check']).default('seo_proposals'),
+  frequency: z.enum(['manual', 'hourly', 'daily', 'weekly']).default('daily'),
+  timezone: z.string().trim().min(1).max(64).default('UTC'),
+  scheduleHour: z.number().int().min(0).max(23).default(9),
+  scheduleMinute: z.number().int().min(0).max(59).default(0),
+  scheduleWeekday: z.number().int().min(0).max(6).optional(),
+  permitted: z.boolean().default(false),
+  details: z.string().trim().max(500).optional()
+}).strict();
+
+const jobUpdateSchema = z.object({
+  status: z.enum(['scheduled', 'paused', 'disabled']).optional(),
+  taskType: z.enum(['seo_audit', 'seo_proposals', 'analytics_sync', 'backup_check']).optional(),
+  frequency: z.enum(['manual', 'hourly', 'daily', 'weekly']).optional(),
+  timezone: z.string().trim().min(1).max(64).optional(),
+  scheduleHour: z.number().int().min(0).max(23).optional(),
+  scheduleMinute: z.number().int().min(0).max(59).optional(),
+  scheduleWeekday: z.number().int().min(0).max(6).optional(),
+  permitted: z.boolean().optional(),
+  details: z.string().trim().max(500).optional()
+}).strict();
+
+const gscImportSchema = z.object({
+  items: z.array(z.object({
+    date: z.coerce.date(),
+    property: z.string().trim().min(1).max(300),
+    clicks: z.number().min(0),
+    impressions: z.number().min(0),
+    ctr: z.number().min(0).max(1),
+    position: z.number().min(0)
+  }).strict()).min(1).max(100)
+}).strict();
+
+const ga4ImportSchema = z.object({
+  items: z.array(z.object({
+    date: z.coerce.date(),
+    property: z.string().trim().min(1).max(300),
+    sessions: z.number().min(0),
+    users: z.number().min(0),
+    pageViews: z.number().min(0)
+  }).strict()).min(1).max(100)
+}).strict();
+
+const keywordImportSchema = z.object({
+  items: z.array(z.object({
+    keyword: z.string().trim().min(1).max(200),
+    date: z.coerce.date().default(() => new Date()),
+    position: z.number().min(0).optional(),
+    impressions: z.number().min(0).optional(),
+    clicks: z.number().min(0).optional(),
+    ctr: z.number().min(0).max(1).optional(),
+    landingPage: z.string().trim().max(500).optional()
+  }).strict()).min(1).max(100)
+}).strict();
+
+async function resolveWebsite(req, res) {
+  const website = await Website.findOne({
+    ...websiteAccessFilter(req.user, req.params.websiteId),
+    archivedAt: { $exists: false },
+    removedAt: { $exists: false }
+  });
+  if (!website) {
+    res.status(404).json({ error: 'Website not found.' });
+    return null;
+  }
+  return website;
+}
+
+router.get('/websites/:websiteId/analytics/overview', authenticate, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const filter = { owner: website.owner, websiteId: website.websiteId };
+    const [gsc, ga4, keywords] = await Promise.all([
+      GscMetric.find(filter).sort({ date: -1 }).limit(30).lean(),
+      Ga4Metric.find(filter).sort({ date: -1 }).limit(30).lean(),
+      KeywordHistory.find(filter).sort({ date: -1 }).limit(50).lean()
+    ]);
+
+    res.json({
+      websiteId: website.websiteId,
+      gsc: {
+        configured: gsc.length > 0,
+        status: gsc.length > 0 ? 'available' : 'setup_required',
+        items: gsc
+      },
+      ga4: {
+        configured: ga4.length > 0,
+        status: ga4.length > 0 ? 'available' : 'setup_required',
+        items: ga4
+      },
+      keywords: {
+        configured: keywords.length > 0,
+        status: keywords.length > 0 ? 'available' : 'setup_required',
+        items: keywords
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/analytics/gsc/import', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = gscImportSchema.parse(req.body);
+    const docs = input.items.map(item => ({ ...item, owner: website.owner, websiteId: website.websiteId }));
+    const inserted = await GscMetric.insertMany(docs);
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'analytics.gsc_imported',
+      targetType: 'Website',
+      targetId: website.websiteId,
+      details: { count: inserted.length }
+    });
+    res.status(201).json({ imported: inserted.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/analytics/ga4/import', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = ga4ImportSchema.parse(req.body);
+    const docs = input.items.map(item => ({ ...item, owner: website.owner, websiteId: website.websiteId }));
+    const inserted = await Ga4Metric.insertMany(docs);
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'analytics.ga4_imported',
+      targetType: 'Website',
+      targetId: website.websiteId,
+      details: { count: inserted.length }
+    });
+    res.status(201).json({ imported: inserted.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/analytics/keywords/import', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = keywordImportSchema.parse(req.body);
+    const docs = input.items.map(item => ({ ...item, owner: website.owner, websiteId: website.websiteId }));
+    const inserted = await KeywordHistory.insertMany(docs);
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'analytics.keywords_imported',
+      targetType: 'Website',
+      targetId: website.websiteId,
+      details: { count: inserted.length }
+    });
+    res.status(201).json({ imported: inserted.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/websites/:websiteId/quotas', authenticate, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const filter = { owner: website.owner, websiteId: website.websiteId };
+    const [pages, environments, integrations, credentials, jobs] = await Promise.all([
+      WebsitePage.countDocuments(filter),
+      WebsiteEnvironment.countDocuments({ ...filter, status: { $ne: 'removed' } }),
+      WebsiteIntegration.countDocuments({ ...filter, status: { $ne: 'revoked' } }),
+      WebsiteCredential.countDocuments({ ...filter, status: { $ne: 'revoked' } }),
+      AutomationJob.countDocuments(filter)
+    ]);
+    res.json({
+      websiteId: website.websiteId,
+      usage: {
+        discoveredPages: { used: pages, limit: 500 },
+        environments: { used: environments, limit: 3 },
+        activeIntegrations: { used: integrations, limit: 20 },
+        storedCredentials: { used: credentials, limit: 50 },
+        automationJobs: { used: jobs, limit: 25 }
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/websites/:websiteId/automation-jobs', authenticate, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const items = await AutomationJob.find({ owner: website.owner, websiteId: website.websiteId }).sort({ createdAt: -1 }).lean();
+    res.json({ items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/automation-jobs', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = jobCreateSchema.parse(req.body);
+    const timezone = validateTimezone(input.timezone);
+    const nextExecution = input.permitted && input.frequency !== 'manual'
+      ? computeNextExecution(input.frequency, timezone, new Date(), {
+        hour: input.scheduleHour,
+        minute: input.scheduleMinute,
+        weekday: input.scheduleWeekday
+      })
+      : null;
+    const job = await AutomationJob.create({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      name: input.name,
+      taskType: input.taskType,
+      frequency: input.frequency,
+      timezone,
+      scheduleHour: input.scheduleHour,
+      scheduleMinute: input.scheduleMinute,
+      scheduleWeekday: input.scheduleWeekday,
+      nextExecution,
+      status: input.permitted ? 'scheduled' : 'disabled',
+      permitted: input.permitted,
+      details: input.details || ''
+    });
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'automation_job.created',
+      targetType: 'AutomationJob',
+      targetId: String(job._id),
+      details: { websiteId: website.websiteId, name: input.name, taskType: input.taskType, frequency: input.frequency, permitted: input.permitted }
+    });
+    res.status(201).json({ job });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = jobUpdateSchema.parse(req.body);
+    const updates = { ...input };
+    if (input.timezone) updates.timezone = validateTimezone(input.timezone);
+    if (input.status === 'paused') updates.pausedAt = new Date();
+    if (input.status === 'scheduled') {
+      updates.pausedAt = null;
+      if (input.frequency !== 'manual') updates.nextExecution = computeNextExecution(input.frequency || 'daily', updates.timezone || 'UTC');
+    }
+    const updated = await AutomationJob.findOneAndUpdate(
+      { _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId },
+      { $set: updates },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ error: 'Automation job not found.' });
+    res.json({ job: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const deleted = await AutomationJob.deleteOne({ _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId });
+    if (!deleted.deletedCount) return res.status(404).json({ error: 'Automation job not found.' });
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'automation_job.deleted',
+      targetType: 'AutomationJob',
+      targetId: req.params.jobId,
+      details: { websiteId: website.websiteId }
+    });
+    res.json({ deleted: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/automation-jobs/:jobId/retry', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const job = await AutomationJob.findOneAndUpdate(
+      { _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId, permitted: true },
+      { $set: { status: 'scheduled', retryCount: 0, lastError: null, nextExecution: new Date() } },
+      { new: true }
+    );
+    if (!job) return res.status(404).json({ error: 'Permitted automation job not found.' });
+    const result = await executeAutomationJob({ jobId: job._id, actor: req.user._id });
+    res.json({ job: result?.job || job, execution: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/automation-jobs/:jobId/run', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const job = await AutomationJob.findOne({ _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId }).lean();
+    if (!job) return res.status(404).json({ error: 'Automation job not found.' });
+    if (!job.permitted || job.status === 'disabled' || job.status === 'paused') {
+      return res.status(409).json({ error: 'Automation job is paused, disabled, or not explicitly permitted.', code: 'AUTOMATION_NOT_PERMITTED' });
+    }
+    const result = await executeAutomationJob({ jobId: job._id, actor: req.user._id });
+    if (!result) {
+      return res.status(409).json({ error: 'Automation job is currently leased by another runner.', code: 'JOB_BUSY' });
+    }
+    res.json({ job: result.job, execution: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/websites/:websiteId/automation-executions', authenticate, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const items = await AutomationExecution.find({ owner: website.owner, websiteId: website.websiteId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    res.json({ items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+async function runAutomationCronWorker(req, res) {
+  const secret = process.env.CRON_SECRET || '';
+  const supplied = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const a = Buffer.from(secret);
+  const b = Buffer.from(supplied);
+  if (!secret || a.length !== b.length || !timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    const deadline = Date.now() + 45_000;
+    const executions = [];
+    for (let i = 0; i < 5 && Date.now() < deadline; i++) {
+      const result = await executeAutomationJob();
+      if (!result) break;
+      executions.push(result);
+    }
+    res.json({ claimed: executions.length > 0, count: executions.length, execution: executions[0] || null, executions });
+  } catch {
+    res.status(503).json({ error: 'Automation worker unavailable' });
+  }
+}
+
+router.get('/internal/automation/worker', runAutomationCronWorker);
+router.post('/internal/automation/worker', runAutomationCronWorker);
+
+router.get('/notifications', authenticate, async (req, res, next) => {
+  try {
+    const items = await Notification.find({ owner: req.user._id }).sort({ createdAt: -1 }).limit(30).lean();
+    res.json({ items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/notifications/:id/read', authenticate, async (req, res, next) => {
+  try {
+    const updated = await Notification.findOneAndUpdate(
+      { _id: req.params.id, owner: req.user._id },
+      { $set: { read: true } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ error: 'Notification not found.' });
+    res.json({ notification: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

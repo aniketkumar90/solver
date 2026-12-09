@@ -11,6 +11,8 @@ export function testDatabaseName(uri) {
   try {
     const parsed = new URL(uri);
     if (!['mongodb:', 'mongodb+srv:'].includes(parsed.protocol)) return null;
+    const queryDatabase = parsed.searchParams.get('dbName');
+    if (queryDatabase && queryDatabase !== PREVIEW_DATABASE) return null;
     const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
     return databaseName || null;
   } catch {
@@ -19,7 +21,7 @@ export function testDatabaseName(uri) {
 }
 
 export function assertSafeTestEnvironment(env = process.env) {
-  if (env.VERCEL === '1' || env.NODE_ENV === 'production') {
+  if ((typeof env.VERCEL === 'string' && env.VERCEL.length > 0) || env.NODE_ENV === 'production') {
     throw safeFailure('TEST_RUNTIME_NOT_LOCAL');
   }
   if (env.NODE_ENV !== 'test') throw safeFailure('TEST_RUNTIME_REQUIRED');

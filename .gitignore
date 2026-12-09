@@ -10,3 +10,4 @@ coverage/
 client/e2e/artifacts/
 client/playwright-report/
 client/test-results/
+.vercel/

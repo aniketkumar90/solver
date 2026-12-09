@@ -62,6 +62,14 @@ An optional domain-control token is available for HTTPS websites. The owner plac
 
 Read [docs/CONNECTORS.md](docs/CONNECTORS.md) for the connection API, scope, security behavior, and limits. Run connector tests with `cd server && npm test`.
 
+## Implemented Platform Modules (Vault, Provider Connections, Content Proposals, Analytics & Automation)
+
+- **Credential Vault:** AES-256-GCM envelope encryption (`server/integrations/website-connectors/security/credential-vault.js`), scoped metadata APIs (`server/routes/website-credentials.js`), `disable`/`enable`/`rotate`/`revoke`/`delete` lifecycle, duplicate-safe index migration (`server/scripts/migrate-credential-indexes.js`), and masked UI (`client/src/CredentialVault.jsx`).
+- **Provider Connections & Read-Only Verification:** `SafeApiHttpClient` (`server/integrations/website-connectors/security/safe-api-http.js`), `ProviderRegistry` with 7 adapters (`solver_connector`, `custom_rest`, `custom_graphql`, `wordpress`, `shopify`, `wix`, `webflow`), capability matrix (`WebsiteCapabilityGrant`), OAuth PKCE/state scaffold, and `client/src/WebsiteConnections.jsx`.
+- **Content Proposals, History & Rollback:** `ContentChangeProposal` & `ContentOperation`, deterministic SEO-to-proposal generator (`server/seo/optimizer.js`), action-bound approval, remote revision conflict detection, idempotent apply, `Backup`/`ContentVersion`/`UpdateHistory`, compensating rollback (`server/routes/content-proposals.js`), and `client/src/ContentWorkspace.jsx`.
+- **Analytics, Quotas, Automation & Monitoring:** Real GSC/GA4/Keyword import & overview (`setup_required` when empty), infrastructure quotas, explicitly permitted `AutomationJob` execution, `Notification` alerts (`server/routes/analytics-automation.js`), and `client/src/AnalyticsAutomationPanel.jsx`.
+- **Verification Scope:** All server and client unit/integration tests pass using mocked Mongoose/HTTP doubles and local loopback HTTP servers. Live `solver_preview` MongoDB persistence remains unrun because `server/.env.test` is not yet configured with an isolated `solver_preview` URI.
+
 ## Project layout
 
 - `client/` React, Vite, Tailwind, Router, Axios, Recharts, Lucide

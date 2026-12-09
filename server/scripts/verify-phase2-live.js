@@ -1,15 +1,25 @@
-import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import dotenv from 'dotenv';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
+import {assertSafeTestEnvironment} from '../test-environment-safety.js';
 import {User,Website,WebsiteSetting,WebsitePage,SeoAudit,SeoIssue,DateRecord,DateSource,GscMetric,Ga4Metric,KeywordHistory,UpdateHistory,ContentVersion,AutomationJob,Backup,Notification,SystemLog,WebsiteConnector,WebsiteConnection,WebsiteDiscovery,ConnectorActivity,ConnectorToken} from '../models/index.js';
 
-if(process.env.SOLVER_RUN_LIVE_CONNECTOR_CHECKS!=='yes')throw new Error('Set SOLVER_RUN_LIVE_CONNECTOR_CHECKS=yes to run temporary live checks. Test records are removed in finally.');
-const base=(process.env.SOLVER_API_URL||'http://127.0.0.1:4000/api').replace(/\/$/,'');
-const testUrl=process.env.SOLVER_TEST_WEBSITE_URL||'https://wordpress.org/';
-const testMaxPages=Number(process.env.SOLVER_TEST_MAX_PAGES||5);
+const serverDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const testEnvFile=path.join(serverDir,'.env.test');
+if(!fs.existsSync(testEnvFile))throw new Error('Live checks blocked: server/.env.test is missing.');
+const testEnv=dotenv.parse(fs.readFileSync(testEnvFile));
+for(const key of ['NODE_ENV','MONGODB_URI','JWT_SECRET','PORT','CLIENT_ORIGIN','VITE_API_URL','SOLVER_TEST_DB_TARGET','SOLVER_TEST_DB_ISOLATION_CONFIRMED','SOLVER_TEST_DB_USER_RESTRICTED_TO_PREVIEW']){delete process.env[key];if(Object.hasOwn(testEnv,key))process.env[key]=testEnv[key];}
+assertSafeTestEnvironment(process.env);
+if(testEnv.SOLVER_RUN_LIVE_CONNECTOR_CHECKS!=='yes')throw new Error('Live checks require explicit opt-in in server/.env.test after Preview safety validation.');
+const base=`http://127.0.0.1:${process.env.PORT}/api`;
+const testUrl=testEnv.SOLVER_TEST_WEBSITE_URL||'https://wordpress.org/';
+const testMaxPages=Number(testEnv.SOLVER_TEST_MAX_PAGES||5);
 if(!Number.isInteger(testMaxPages)||testMaxPages<1||testMaxPages>40)throw new Error('SOLVER_TEST_MAX_PAGES must be an integer from 1 to 40.');
 if(!process.env.MONGODB_URI||!process.env.JWT_SECRET)throw new Error('MONGODB_URI and JWT_SECRET must be configured.');
 const tag=crypto.randomBytes(8).toString('hex');const password=`Solver-${crypto.randomBytes(20).toString('base64url')}Aa9!`;const email=`phase2-${tag}@solver-test.invalid`;const cleanupUsers=[];const cleanupSites=[];let managerToken,viewerToken,adminToken;
