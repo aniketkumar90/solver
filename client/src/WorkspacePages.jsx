@@ -348,13 +348,17 @@ export function SearchConsolePage() {
   }
 
   const gscItems = overview?.gsc?.items || [];
-  const gscTotals = gscItems.reduce((acc, x) => ({
-    clicks: acc.clicks + Number(x.clicks || 0),
-    impressions: acc.impressions + Number(x.impressions || 0),
-    posSum: acc.posSum + Number(x.position || 0)
-  }), { clicks: 0, impressions: 0, posSum: 0 });
+  const gscTotals = gscItems.reduce((acc, x) => {
+    const imp = Number(x.impressions || 0);
+    return {
+      clicks: acc.clicks + Number(x.clicks || 0),
+      impressions: acc.impressions + imp,
+      weightedPos: acc.weightedPos + Number(x.position || 0) * Math.max(1, imp),
+      weightTotal: acc.weightTotal + Math.max(1, imp)
+    };
+  }, { clicks: 0, impressions: 0, weightedPos: 0, weightTotal: 0 });
   const avgCtr = gscTotals.impressions ? ((gscTotals.clicks / gscTotals.impressions) * 100).toFixed(1) : '0.0';
-  const avgPos = gscItems.length ? (gscTotals.posSum / gscItems.length).toFixed(1) : '0.0';
+  const avgPos = gscItems.length && gscTotals.weightTotal ? (gscTotals.weightedPos / gscTotals.weightTotal).toFixed(1) : '0.0';
 
   const aggregateBy = keyFn => {
     const map = new Map();

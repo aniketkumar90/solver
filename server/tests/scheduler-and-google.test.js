@@ -165,8 +165,10 @@ test('Google OAuth2 flow stores encrypted tokens in Vault and syncs GSC & GA4 me
     intFindOne: WebsiteIntegration.findOne,
     intUpdate: WebsiteIntegration.findOneAndUpdate,
     gscInsert: GscMetric.insertMany,
+    gscBulk: GscMetric.bulkWrite,
     kwInsert: KeywordHistory.insertMany,
     ga4Insert: Ga4Metric.insertMany,
+    ga4Bulk: Ga4Metric.bulkWrite,
     logCreate: SystemLog.create
   };
   t.after(() => {
@@ -186,8 +188,10 @@ test('Google OAuth2 flow stores encrypted tokens in Vault and syncs GSC & GA4 me
     WebsiteIntegration.findOne = saved.intFindOne;
     WebsiteIntegration.findOneAndUpdate = saved.intUpdate;
     GscMetric.insertMany = saved.gscInsert;
+    GscMetric.bulkWrite = saved.gscBulk;
     KeywordHistory.insertMany = saved.kwInsert;
     Ga4Metric.insertMany = saved.ga4Insert;
+    Ga4Metric.bulkWrite = saved.ga4Bulk;
     SystemLog.create = saved.logCreate;
   });
 
@@ -224,8 +228,10 @@ test('Google OAuth2 flow stores encrypted tokens in Vault and syncs GSC & GA4 me
   WebsiteIntegration.findOne = () => ({ lean: async () => null });
   WebsiteIntegration.findOneAndUpdate = async (_f, u) => u.$set;
   GscMetric.insertMany = async docs => { gscRows.push(...docs); return docs; };
+  GscMetric.bulkWrite = async ops => { gscRows.push(...ops.map(o => o.updateOne.update.$set)); return {}; };
   KeywordHistory.insertMany = async docs => { kwRows.push(...docs); return docs; };
   Ga4Metric.insertMany = async docs => { ga4Rows.push(...docs); return docs; };
+  Ga4Metric.bulkWrite = async ops => { ga4Rows.push(...ops.map(o => o.updateOne.update.$set)); return {}; };
   SystemLog.create = async doc => doc;
 
   const fakeHttp = new SafeApiHttpClient({

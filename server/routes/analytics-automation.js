@@ -102,9 +102,9 @@ router.get('/websites/:websiteId/analytics/overview', authenticate, async (req, 
     if (!website) return;
     const filter = { owner: website.owner, websiteId: website.websiteId };
     const [gsc, ga4, keywords] = await Promise.all([
-      GscMetric.find(filter).sort({ date: -1 }).limit(30).lean(),
-      Ga4Metric.find(filter).sort({ date: -1 }).limit(30).lean(),
-      KeywordHistory.find(filter).sort({ date: -1 }).limit(50).lean()
+      GscMetric.find(filter).sort({ date: -1 }).limit(2500).lean(),
+      Ga4Metric.find(filter).sort({ date: -1 }).limit(1000).lean(),
+      KeywordHistory.find(filter).sort({ date: -1 }).limit(500).lean()
     ]);
 
     res.json({

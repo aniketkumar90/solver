@@ -33,7 +33,7 @@ export async function syncGscSearchAnalytics({ owner, websiteId, propertyUrl, st
       startDate,
       endDate,
       dimensions: ['date', 'query', 'page'],
-      rowLimit: 100
+      rowLimit: 2500
     },
     readOnly: false
   });
@@ -75,7 +75,22 @@ export async function syncGscSearchAnalytics({ owner, websiteId, propertyUrl, st
       });
     }
   }
-  if (gscDocs.length) await GscMetric.insertMany(gscDocs);
+  if (gscDocs.length) {
+    if (typeof GscMetric.bulkWrite === 'function') {
+      await GscMetric.bulkWrite(
+        gscDocs.map(doc => ({
+          updateOne: {
+            filter: { owner: doc.owner, websiteId: doc.websiteId, property: doc.property, date: doc.date, query: doc.query, page: doc.page },
+            update: { $set: doc },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+    } else {
+      await GscMetric.insertMany(gscDocs);
+    }
+  }
   if (kwDocs.length) await KeywordHistory.insertMany(kwDocs);
   return { syncedRows: gscDocs.length, syncedKeywords: kwDocs.length };
 }
@@ -144,6 +159,21 @@ export async function syncGa4OrganicReport({ owner, websiteId, propertyId, start
       pageViews: Number(row.metricValues?.[2]?.value || 0)
     };
   });
-  if (docs.length) await Ga4Metric.insertMany(docs);
+  if (docs.length) {
+    if (typeof Ga4Metric.bulkWrite === 'function') {
+      await Ga4Metric.bulkWrite(
+        docs.map(doc => ({
+          updateOne: {
+            filter: { owner: doc.owner, websiteId: doc.websiteId, property: doc.property, date: doc.date, landingPage: doc.landingPage, channel: doc.channel },
+            update: { $set: doc },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+    } else {
+      await Ga4Metric.insertMany(docs);
+    }
+  }
   return { syncedRows: docs.length };
 }
