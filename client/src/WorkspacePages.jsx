@@ -40,29 +40,39 @@ function TrendChart({ items, dateKey = 'date', primaryKey, secondaryKey, primary
     return <div className="gsc-chart-empty">No time-series points recorded yet for the selected date range.</div>;
   }
 
-  const w = 640, h = 160, pad = 16;
+  const w = 640, h = 160, padX = 12, padY = 14;
   const maxA = Math.max(1, ...points.map(p => p.a));
   const maxB = Math.max(1, ...points.map(p => p.b));
-  const toCoords = (vals, maxVal) => vals.map((v, i) => {
-    const x = points.length === 1 ? w / 2 : pad + (i / (points.length - 1)) * (w - pad * 2);
-    const y = h - pad - (v / maxVal) * (h - pad * 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+  const coords = (vals, maxVal) => vals.map((v, i) => {
+    const x = points.length === 1 ? w / 2 : padX + (i / (points.length - 1)) * (w - padX * 2);
+    const y = h - padY - (v / maxVal) * (h - padY * 2);
+    return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+  });
+  const ptsA = coords(points.map(p => p.a), maxA);
+  const ptsB = coords(points.map(p => p.b), maxB);
+  const linePath = pts => pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
+  const areaPath = pts => `${linePath(pts)} L${pts[pts.length - 1][0]},${h} L${pts[0][0]},${h} Z`;
+  const gradId = `grad-${primaryKey}-${secondaryKey}`;
 
   return (
     <div className="gsc-chart-box">
       <div className="gsc-chart-head">
-        <span>Performance Trend ({points[0].date} to {points[points.length - 1].date})</span>
+        <span>Performance Trend · {points[0].date} – {points[points.length - 1].date}</span>
         <div className="gsc-chart-legend">
           <span><i style={{ background: primaryColor }} />{primaryLabel}</span>
           <span><i style={{ background: secondaryColor }} />{secondaryLabel}</span>
         </div>
       </div>
       <svg className="gsc-chart-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-label={`${primaryLabel} and ${secondaryLabel} trend chart`}>
-        <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} stroke="#e2e8f0" strokeWidth="1" />
-        <line x1={pad} y1={h / 2} x2={w - pad} y2={h / 2} stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-        <polyline fill="none" stroke={secondaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={toCoords(points.map(p => p.b), maxB)} />
-        <polyline fill="none" stroke={primaryColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={toCoords(points.map(p => p.a), maxA)} />
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={primaryColor} stopOpacity="0.18" />
+            <stop offset="100%" stopColor={primaryColor} stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
+        <path d={areaPath(ptsA)} fill={`url(#${gradId})`} />
+        <path d={linePath(ptsB)} fill="none" stroke={secondaryColor} strokeWidth="2" strokeOpacity="0.7" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={linePath(ptsA)} fill="none" stroke={primaryColor} strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </div>
   );
