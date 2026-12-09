@@ -33,6 +33,25 @@ import {
   syncGscSearchAnalytics
 } from '../integrations/google/google-sync.js';
 
+function handleGoogleApiError(res, error, next) {
+  if (error?.code === 'SCOPE_MISSING') {
+    return res.status(403).json({
+      error: `${error.message || 'Google API permission denied.'} Enable Google Search Console API, Google Analytics Admin API, and Google Analytics Data API in Google Cloud Console.`,
+      code: 'SCOPE_MISSING'
+    });
+  }
+  if (error?.code === 'AUTHENTICATION_FAILED') {
+    return res.status(401).json({
+      error: 'Google OAuth token expired or revoked. Please disconnect and reconnect Google Search Console.',
+      code: 'AUTHENTICATION_FAILED'
+    });
+  }
+  if (error?.code === 'PROVIDER_UNAVAILABLE') {
+    return res.status(502).json({ error: error.message || 'Google API request failed.', code: 'PROVIDER_UNAVAILABLE' });
+  }
+  return next(error);
+}
+
 const writeRoles = allowRoles('website_manager', 'super_admin');
 
 async function resolveWebsiteAndProdEnv(req, res) {
@@ -365,7 +384,7 @@ export function createGoogleIntegrationsRouter({
       const properties = await fetchGscProperties({ accessToken: access.value, httpClient: apiHttpClientFactory(req) });
       res.json({ properties });
     } catch (error) {
-      next(error);
+      handleGoogleApiError(res, error, next);
     }
   });
 
@@ -402,7 +421,7 @@ export function createGoogleIntegrationsRouter({
       });
       res.json(result);
     } catch (error) {
-      next(error);
+      handleGoogleApiError(res, error, next);
     }
   });
 
@@ -421,7 +440,7 @@ export function createGoogleIntegrationsRouter({
       const properties = await fetchGa4Properties({ accessToken: access.value, httpClient: apiHttpClientFactory(req) });
       res.json({ properties });
     } catch (error) {
-      next(error);
+      handleGoogleApiError(res, error, next);
     }
   });
 
@@ -458,7 +477,7 @@ export function createGoogleIntegrationsRouter({
       });
       res.json(result);
     } catch (error) {
-      next(error);
+      handleGoogleApiError(res, error, next);
     }
   });
 

@@ -235,8 +235,8 @@ async function runTaskLogic(job, website) {
   if (taskType === 'analytics_sync') {
     const cred = await WebsiteCredential.findOne({
       ...scope,
-      integrationKey: { $in: ['google-gsc', 'google-ga4'] },
-      keyName: 'oauth_access_token',
+      integrationKey: { $in: ['google-oauth', 'google-gsc', 'google-ga4'] },
+      keyName: { $in: ['access_token', 'oauth_access_token'] },
       status: 'active'
     }).lean();
     if (!cred) {
@@ -249,7 +249,7 @@ async function runTaskLogic(job, website) {
       websiteId: job.websiteId,
       environmentId: cred.environmentId,
       integrationKey: cred.integrationKey,
-      keyName: 'oauth_access_token'
+      keyName: cred.keyName
     });
     let accessToken = accessSecret?.value;
     if (!accessToken) {
@@ -270,7 +270,7 @@ async function runTaskLogic(job, website) {
           websiteId: job.websiteId,
           environmentId: cred.environmentId,
           integrationKey: cred.integrationKey,
-          keyName: 'oauth_refresh_token'
+          keyName: cred.keyName === 'access_token' ? 'refresh_token' : 'oauth_refresh_token'
         }).catch(() => null);
         if (!refreshSecret?.value) throw err;
         const refreshed = await refreshGoogleToken({ refreshToken: refreshSecret.value, httpClient });
