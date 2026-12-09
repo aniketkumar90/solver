@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
 
@@ -143,6 +143,7 @@ export function SearchConsolePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const handledOAuthRef = useRef('');
 
   async function load(id = websiteId) {
     if (!id) return;
@@ -155,12 +156,14 @@ export function SearchConsolePage() {
     if (!websiteId || readOnly || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code'), state = params.get('state');
-    if (!code || !state) return;
+    if (!code || !state || handledOAuthRef.current === state) return;
+    handledOAuthRef.current = state;
+    window.history.replaceState({}, '', window.location.pathname);
     setBusy(true);
     api.post(`/websites/${websiteId}/google/oauth/exchange`, { code, state })
       .then(() => {
+        setError('');
         setNotice('Google OAuth connected and tokens encrypted in Credential Vault.');
-        window.history.replaceState({}, '', window.location.pathname);
         return load(websiteId);
       })
       .catch(e => setError(e.response?.data?.error || 'Google OAuth token exchange failed.'))
@@ -170,7 +173,8 @@ export function SearchConsolePage() {
   async function startOAuth() {
     setBusy(true); setError(''); setNotice('');
     try {
-      const r = await api.post(`/websites/${websiteId}/google/oauth/start`, { redirectUri: window.location.href });
+      const redirectUri = `${window.location.origin}${window.location.pathname}`;
+      const r = await api.post(`/websites/${websiteId}/google/oauth/start`, { redirectUri });
       if (r.data.authorizationUrl) window.location.href = r.data.authorizationUrl;
     } catch (e) { setError(e.response?.data?.error || 'Google OAuth start failed.'); } finally { setBusy(false); }
   }
