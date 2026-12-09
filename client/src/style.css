@@ -78,3 +78,19 @@
 .status.scheduled,.status.connected,.status.applied{background:#e8f8f1;color:#1b7a55}
 .status.paused,.status.pending_approval{background:#fff6e7;color:#a76b14}
 .status.rejected,.status.conflict{background:#fff0ef;color:#b34e45}
+/* Readable Modern SaaS Typography Scale */
+body,.app-shell{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;color:#1e293b;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong,.stats-grid .panel strong{font-family:'Manrope','DM Sans',sans-serif;letter-spacing:-.02em}
+.page-title h1{font-size:24px;line-height:1.25;color:#0f172a}
+.page-title p{font-size:13px;color:#64748b}
+.panel-heading h1{font-size:18px;font-weight:800;color:#0f172a}
+.panel-heading h2{font-size:16px;font-weight:700;color:#0f172a}
+.panel-heading p{font-size:12.5px;color:#64748b;line-height:1.5}
+.table-scroll th{font-size:11px;font-weight:700;color:#475569;letter-spacing:.04em}
+.table-scroll td{font-size:13px;color:#334155}
+.table-scroll td b{font-size:13px;font-weight:600;color:#0f172a}
+.cell-sub,.seo-url{font-size:12px}
+.status{font-size:11px;padding:4px 9px}
+.btn{font-size:13px;font-weight:600}
+.btn-small{font-size:12px;padding:6px 11px}
+.side-link,.sidebar a{font-size:13px}
