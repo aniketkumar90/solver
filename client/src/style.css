@@ -12,16 +12,31 @@
 .website-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-top:1px solid #edf0f4}.website-pagination>div{display:flex;align-items:center;gap:10px}.website-pagination small,.website-pagination span{font-size:10px;color:#7b8497}
 .modal-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.58);overflow:auto}.management-modal{width:min(620px,100%);max-height:min(90vh,900px);overflow:auto;box-shadow:0 24px 80px rgba(15,23,42,.24)}.management-modal form{display:grid;gap:14px}.management-modal label{display:grid;gap:6px;font-weight:600}.management-modal input,.management-modal textarea,.management-modal select{width:100%}.management-modal .check-row{display:flex;align-items:center;gap:8px}.management-modal .check-row input{width:auto}.filter-label{display:flex;align-items:center;gap:10px;margin:12px 0;color:#475569}.filter-label select{min-width:150px}.management-modal ul{padding-left:22px;line-height:1.8}
 .status.verified{background:#e8f8f1;color:#21815c}.status.disabled,.status.removed{background:#f0f2f5;color:#748095}@media(max-width:680px){.website-pagination{align-items:flex-start;flex-direction:column}.website-pagination>div{width:100%;justify-content:space-between;flex-wrap:wrap}.filter-label{flex-wrap:wrap}}
-.panel form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:end;margin:14px 0 18px}
+.panel form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:end;margin:14px 18px 18px}
+.panel form h3,.panel form p{grid-column:1 / -1;margin:4px 0 0;font-family:Manrope,sans-serif;font-size:14px;color:#172033}
 .panel form label{display:grid;gap:6px;font-size:12px;font-weight:600;color:#34415a}
 .panel form label:has(input[type="checkbox"]){display:flex;align-items:center;gap:8px;font-weight:600;padding:8px 0}
 .panel form input:not([type="checkbox"]),.panel form select,.panel form textarea{width:100%;padding:9px 11px;border:1px solid #d9deea;border-radius:8px;background:#fff;color:#172033;font-size:13px}
+.panel form textarea{min-height:92px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .panel form .panel-actions,.panel form>button{grid-column:1 / -1;justify-self:start}
+.panel-heading h1{font:800 18px Manrope,sans-serif;margin:0 0 4px;color:#172033}
+.panel>h3,.panel>p,.panel>.panel-actions,.panel>.alert,.panel>.stats-grid{margin-left:18px;margin-right:18px}
+.panel>h3{margin-top:18px;margin-bottom:8px;font:700 14px Manrope,sans-serif;color:#172033}
+.panel>p{margin-top:10px;margin-bottom:10px;font-size:13px;color:#475569;line-height:1.6}
+.panel>ul{margin:10px 18px 14px;padding-left:20px;line-height:1.7;font-size:13px;color:#34415a}
+.panel>label{display:inline-grid;gap:6px;margin:12px 10px 10px 18px;font-size:12px;font-weight:600;color:#34415a;vertical-align:top}
+.panel>label+label{margin-left:4px}
+.panel>label select,.panel>label input{padding:8px 11px;border:1px solid #d9deea;border-radius:8px;background:#fff;color:#172033;font-size:13px;min-width:190px}
+.panel>.panel-actions{margin-top:10px;margin-bottom:14px}
 .panel-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+.stats-grid .panel{padding:16px 18px}
+.stats-grid .panel h3{margin:0;font-size:12px;font-weight:600;color:#66728a}
+.stats-grid .panel strong{display:block;font:800 24px Manrope,sans-serif;margin:8px 0 4px;color:#172033}
+.stats-grid .panel small{display:block;font-size:11px;color:#828da0}
 .table-scroll{overflow-x:auto;margin-top:12px}
 .table-scroll table{width:100%;border-collapse:collapse}
-.table-scroll th,.table-scroll td{padding:10px 12px;border-bottom:1px solid #edf0f4;text-align:left;font-size:12px}
-.alert{padding:10px 14px;border-radius:8px;margin:10px 0;font-size:12px;font-weight:600}
+.table-scroll th,.table-scroll td{padding:10px 14px;border-bottom:1px solid #edf0f4;text-align:left;font-size:12px}
+.alert{padding:10px 14px;border-radius:8px;margin:12px 0;font-size:12px;font-weight:600}
 .alert.success{background:#e8f8f1;color:#1d6f4e;border:1px solid #bfe8d6}
 .alert.error{background:#fff0ef;color:#bd4941;border:1px solid #f4c7c3}
