@@ -25,6 +25,49 @@ function useWebsites() {
   return { websites, websiteId, setWebsiteId, loading, error };
 }
 
+function TrendChart({ items, dateKey = 'date', primaryKey, secondaryKey, primaryLabel, secondaryLabel, primaryColor = '#1a73e8', secondaryColor = '#7b1fa2' }) {
+  const byDate = new Map();
+  for (const row of items || []) {
+    const key = row?.[dateKey] ? new Date(row[dateKey]).toISOString().slice(0, 10) : null;
+    if (!key) continue;
+    const prev = byDate.get(key) || { date: key, a: 0, b: 0 };
+    prev.a += Number(row[primaryKey] || 0);
+    prev.b += Number(row[secondaryKey] || 0);
+    byDate.set(key, prev);
+  }
+  const points = [...byDate.values()].sort((x, y) => x.date.localeCompare(y.date)).slice(-30);
+  if (!points.length) {
+    return <div className="gsc-chart-empty">No time-series points recorded yet for the selected date range.</div>;
+  }
+
+  const w = 640, h = 160, pad = 16;
+  const maxA = Math.max(1, ...points.map(p => p.a));
+  const maxB = Math.max(1, ...points.map(p => p.b));
+  const toCoords = (vals, maxVal) => vals.map((v, i) => {
+    const x = points.length === 1 ? w / 2 : pad + (i / (points.length - 1)) * (w - pad * 2);
+    const y = h - pad - (v / maxVal) * (h - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+
+  return (
+    <div className="gsc-chart-box">
+      <div className="gsc-chart-head">
+        <span>Performance Trend ({points[0].date} to {points[points.length - 1].date})</span>
+        <div className="gsc-chart-legend">
+          <span><i style={{ background: primaryColor }} />{primaryLabel}</span>
+          <span><i style={{ background: secondaryColor }} />{secondaryLabel}</span>
+        </div>
+      </div>
+      <svg className="gsc-chart-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-label={`${primaryLabel} and ${secondaryLabel} trend chart`}>
+        <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} stroke="#e2e8f0" strokeWidth="1" />
+        <line x1={pad} y1={h / 2} x2={w - pad} y2={h / 2} stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
+        <polyline fill="none" stroke={secondaryColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={toCoords(points.map(p => p.b), maxB)} />
+        <polyline fill="none" stroke={primaryColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={toCoords(points.map(p => p.a), maxA)} />
+      </svg>
+    </div>
+  );
+}
+
 function SitePicker({ websites, websiteId, setWebsiteId }) {
   if (!websites.length) return <p>No websites registered yet. <Link to="/app/add-website">Add a website</Link>.</p>;
   return (
@@ -112,10 +155,12 @@ export function AnalyticsPage() {
         </form>
       )}
       <div className="stats-grid">
-        <div className="panel"><h3>Sessions</h3><strong>{overview?.ga4?.configured ? totals.sessions : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 sessions' : 'Setup required'}</small></div>
-        <div className="panel"><h3>Users</h3><strong>{overview?.ga4?.configured ? totals.users : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 users' : 'Setup required'}</small></div>
-        <div className="panel"><h3>Page Views</h3><strong>{overview?.ga4?.configured ? totals.pageViews : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 page views' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Sessions</h3><strong>{overview?.ga4?.configured ? totals.sessions.toLocaleString() : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 sessions' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Users</h3><strong>{overview?.ga4?.configured ? totals.users.toLocaleString() : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 users' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Page Views</h3><strong>{overview?.ga4?.configured ? totals.pageViews.toLocaleString() : '—'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 page views' : 'Setup required'}</small></div>
+        <div className="panel"><h3>Views / Session</h3><strong>{overview?.ga4?.configured && totals.sessions ? (totals.pageViews / totals.sessions).toFixed(2) : '—'}</strong><small>{overview?.ga4?.configured ? 'Engagement depth' : 'Setup required'}</small></div>
       </div>
+      <TrendChart items={ga4Items} primaryKey="sessions" secondaryKey="pageViews" primaryLabel="Sessions" secondaryLabel="Page Views" primaryColor="#ff6b1a" secondaryColor="#2563eb" />
       {ga4Items.length > 0 ? (
         <div className="table-scroll"><table><thead><tr><th>Date</th><th>Landing Page</th><th>Channel</th><th>Sessions</th><th>Users</th><th>Views</th></tr></thead><tbody>{ga4Items.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : '—'}</td><td>{r.landingPage || '/'}</td><td>{r.channel || '—'}</td><td>{r.sessions ?? 0}</td><td>{r.users ?? 0}</td><td>{r.pageViews ?? 0}</td></tr>)}</tbody></table></div>
       ) : <p>No GA4 traffic rows recorded for this website and date range.</p>}
@@ -210,6 +255,14 @@ export function SearchConsolePage() {
   }
 
   const gscItems = overview?.gsc?.items || [];
+  const gscTotals = gscItems.reduce((acc, x) => ({
+    clicks: acc.clicks + Number(x.clicks || 0),
+    impressions: acc.impressions + Number(x.impressions || 0),
+    posSum: acc.posSum + Number(x.position || 0)
+  }), { clicks: 0, impressions: 0, posSum: 0 });
+  const avgCtr = gscTotals.impressions ? ((gscTotals.clicks / gscTotals.impressions) * 100).toFixed(1) : '—';
+  const avgPos = gscItems.length ? (gscTotals.posSum / gscItems.length).toFixed(1) : '—';
+
   return (
     <section className="panel">
       <div className="panel-heading"><div><h1>Search Console</h1><p>Google Search Console OAuth connection, properties, queries, pages, clicks, impressions, CTR, and position.</p></div></div>
@@ -232,6 +285,13 @@ export function SearchConsolePage() {
         </form>
       )}
       {properties.length > 0 && <ul>{properties.map(p => <li key={p.siteUrl}>{p.siteUrl} ({p.permissionLevel})</li>)}</ul>}
+      <div className="stats-grid">
+        <div className="panel gsc-kpi-card clicks"><h3>Total clicks</h3><strong>{gscItems.length ? gscTotals.clicks.toLocaleString() : '—'}</strong><small>{gscItems.length ? 'Synced Search Console clicks' : 'Sync to load clicks'}</small></div>
+        <div className="panel gsc-kpi-card impressions"><h3>Total impressions</h3><strong>{gscItems.length ? gscTotals.impressions.toLocaleString() : '—'}</strong><small>{gscItems.length ? 'Synced Search Console impressions' : 'Sync to load impressions'}</small></div>
+        <div className="panel gsc-kpi-card ctr"><h3>Average CTR</h3><strong>{avgCtr === '—' ? '—' : `${avgCtr}%`}</strong><small>Clicks / Impressions</small></div>
+        <div className="panel gsc-kpi-card position"><h3>Average position</h3><strong>{avgPos}</strong><small>Mean search ranking</small></div>
+      </div>
+      <TrendChart items={gscItems} primaryKey="clicks" secondaryKey="impressions" primaryLabel="Clicks" secondaryLabel="Impressions" primaryColor="#1a73e8" secondaryColor="#7b1fa2" />
       {gscItems.length > 0 ? (
         <div className="table-scroll"><table><thead><tr><th>Date</th><th>Query</th><th>Page</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead><tbody>{gscItems.map((r, i) => <tr key={r._id || i}><td>{r.date ? new Date(r.date).toLocaleDateString() : '—'}</td><td>{r.query || '—'}</td><td>{r.page || r.property || '—'}</td><td>{r.clicks ?? 0}</td><td>{r.impressions ?? 0}</td><td>{((r.ctr || 0) * 100).toFixed(2)}%</td><td>{Number(r.position || 0).toFixed(1)}</td></tr>)}</tbody></table></div>
       ) : <p>No Search Console rows synced yet.</p>}
