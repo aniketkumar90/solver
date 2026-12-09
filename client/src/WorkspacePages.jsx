@@ -96,8 +96,8 @@ export function AnalyticsPage() {
   const [googleStatus, setGoogleStatus] = useState(null);
   const [ga4Props, setGa4Props] = useState([]);
   const [propertyId, setPropertyId] = useState('');
-  const [startDate, setStartDate] = useState('2026-11-01');
-  const [endDate, setEndDate] = useState('2026-12-09');
+  const [startDate, setStartDate] = useState(() => new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [days, setDays] = useState(30);
   const [importJson, setImportJson] = useState('');
   const [busy, setBusy] = useState(false);
@@ -277,8 +277,8 @@ export function SearchConsolePage() {
   const [overview, setOverview] = useState(null);
   const [properties, setProperties] = useState([]);
   const [propertyUrl, setPropertyUrl] = useState('');
-  const [startDate, setStartDate] = useState('2026-11-01');
-  const [endDate, setEndDate] = useState('2026-12-09');
+  const [startDate, setStartDate] = useState(() => new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [importJson, setImportJson] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -352,7 +352,25 @@ export function SearchConsolePage() {
     } catch (err) { setError(err.response?.data?.error || 'Invalid JSON or GSC import failed.'); } finally { setBusy(false); }
   }
 
-  const gscItems = overview?.gsc?.items || [];
+  const rawGscItems = overview?.gsc?.items || [];
+  const activeProperty = propertyUrl.trim() && rawGscItems.some(x => x.property === propertyUrl.trim())
+    ? propertyUrl.trim()
+    : '';
+  const gscItems = rawGscItems.filter(x => {
+    if (activeProperty && x.property !== activeProperty) return false;
+    if (!x.date) return true;
+    const iso = new Date(x.date).toISOString().slice(0, 10);
+    if (startDate && iso < startDate) return false;
+    if (endDate && iso > endDate) return false;
+    return true;
+  });
+  const setQuickRange = days => {
+    const end = new Date();
+    const start = new Date(end.getTime() - days * 86400_000);
+    setStartDate(start.toISOString().slice(0, 10));
+    setEndDate(end.toISOString().slice(0, 10));
+    setGscPage(1);
+  };
   const gscDailyRows = gscItems.filter(x => x.query === '__DAILY_TOTAL__');
   const gscDetailRows = gscItems.filter(x => x.query !== '__DAILY_TOTAL__');
   const summaryRows = gscDailyRows.length ? gscDailyRows : gscDetailRows;
@@ -416,13 +434,18 @@ export function SearchConsolePage() {
       )}
       {!readOnly && gStatus?.connected && (
         <form onSubmit={syncGsc}>
-          <label>Property URL<input required value={propertyUrl} onChange={e => setPropertyUrl(e.target.value)} placeholder="https://example.com/" /></label>
-          <label>Start date<input type="date" required value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
-          <label>End date<input type="date" required value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
+          <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
+          <label>Start date<input type="date" required value={startDate} onChange={e => { setGscPage(1); setStartDate(e.target.value); }} /></label>
+          <label>End date<input type="date" required value={endDate} onChange={e => { setGscPage(1); setEndDate(e.target.value); }} /></label>
           <button className="btn btn-dark" disabled={busy}>Sync Search Analytics</button>
         </form>
       )}
       {properties.length > 0 && <ul>{properties.map(p => <li key={p.siteUrl}>{p.siteUrl} ({p.permissionLevel})</li>)}</ul>}
+      <div className="panel-actions">
+        {[[7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
+          <button key={d} type="button" className="btn btn-small btn-outline" onClick={() => setQuickRange(d)}>{label}</button>
+        ))}
+      </div>
       <div className="stats-grid">
         <button type="button" aria-pressed={activeMetrics.clicks} onClick={() => toggleMetric('clicks')} className={`panel gsc-kpi-card clicks ${activeMetrics.clicks ? 'active' : ''}`}>
           <h3>{activeMetrics.clicks ? '☑' : '☐'} Total clicks</h3>
