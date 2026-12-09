@@ -46,6 +46,7 @@ export function AnalyticsPage(){
   const [startDate,setStartDate]=useState('2026-11-01');
   const [endDate,setEndDate]=useState('2026-12-09');
   const [days,setDays]=useState(30);
+  const [importJson,setImportJson]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -70,6 +71,16 @@ export function AnalyticsPage(){
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{const r=await api.post(`/websites/${websiteId}/google/ga4/sync`,{propertyId,startDate,endDate});setNotice(`Synced ${r.data.syncedRows} GA4 rows.`);await load();}
     catch(e){setError(e.response?.data?.error||'GA4 sync failed.');}finally{setBusy(false);}
+  }
+
+  async function importGa4Rows(e){
+    e.preventDefault();setBusy(true);setError('');setNotice('');
+    try{
+      const parsed=JSON.parse(importJson);
+      const items=Array.isArray(parsed)?parsed:parsed.items;
+      const r=await api.post(`/websites/${websiteId}/analytics/ga4/import`,{items});
+      setImportJson('');setNotice(`Imported ${r.data.imported} GA4 rows.`);await load();
+    }catch(e){setError(e.response?.data?.error||e.message||'Invalid GA4 JSON import.');}finally{setBusy(false);}
   }
 
   const cutoff=Date.now()-days*24*60*60*1000;
@@ -108,6 +119,13 @@ export function AnalyticsPage(){
       {ga4Items.length>0?(
         <div className="table-scroll"><table><thead><tr><th>Date</th><th>Landing Page</th><th>Channel</th><th>Sessions</th><th>Users</th><th>Views</th></tr></thead><tbody>{ga4Items.map((r,i)=><tr key={r._id||i}><td>{r.date?new Date(r.date).toLocaleDateString():'—'}</td><td>{r.landingPage||'/'}</td><td>{r.channel||'—'}</td><td>{r.sessions??0}</td><td>{r.users??0}</td><td>{r.pageViews??0}</td></tr>)}</tbody></table></div>
       ):<p>No GA4 traffic rows recorded for this website and date range.</p>}
+      {!readOnly&&websiteId&&(
+        <form onSubmit={importGa4Rows}>
+          <h3>Import GA4 JSON export</h3>
+          <label>JSON array (date, property, sessions, users, pageViews)<textarea rows="3" value={importJson} onChange={e=>setImportJson(e.target.value)} placeholder='[{"date":"2026-12-08","property":"ga4-1","sessions":100,"users":80,"pageViews":150}]'/></label>
+          <button className="btn btn-outline" disabled={busy||!importJson.trim()}>Import GA4 metrics</button>
+        </form>
+      )}
     </section>
   );
 }

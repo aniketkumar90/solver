@@ -98,4 +98,120 @@ export class SolverConnectorAdapter extends BaseProviderAdapter {
       capabilities
     };
   }
+
+  async readContentList({ integration, secretResolver, httpClient, contentType = 'pages', signal }) {
+    const config = integration.config || {};
+    const basePath = config.pagesPath || '/solver-connector/v1/pages';
+    const secret = integration.authMethod === 'none' ? null : await secretResolver();
+    const headers = buildAuthHeaders(integration.authMethod, secret?.value, config);
+    const res = await httpClient.request({ baseUrl: integration.baseUrl, path: basePath, allowedPathPrefixes: [basePath], method: 'GET', headers, readOnly: true, signal });
+    if (res.status < 200 || res.status >= 300) {
+      const err = new Error(`SOLVER connector returned HTTP ${res.status}`);
+      err.code = categorizeProviderError(res.status) || 'PROVIDER_UNAVAILABLE';
+      throw err;
+    }
+    const items = Array.isArray(res.json?.items) ? res.json.items : (Array.isArray(res.json) ? res.json : []);
+    return items.slice(0, 50).map(item => ({
+      remoteId: String(item.id || item.slug || ''),
+      contentType,
+      title: String(item.title || ''),
+      slug: String(item.slug || ''),
+      status: String(item.status || 'draft'),
+      revision: item.revision || item.updatedAt || null
+    }));
+  }
+
+  async readContentDetail({ integration, secretResolver, httpClient, contentType = 'pages', remoteId, signal }) {
+    const config = integration.config || {};
+    const basePath = config.pagesPath || '/solver-connector/v1/pages';
+    const path = `${basePath.replace(/\/+$/, '')}/${encodeURIComponent(String(remoteId))}`;
+    const secret = integration.authMethod === 'none' ? null : await secretResolver();
+    const headers = buildAuthHeaders(integration.authMethod, secret?.value, config);
+    const res = await httpClient.request({ baseUrl: integration.baseUrl, path, allowedPathPrefixes: [basePath], method: 'GET', headers, readOnly: true, signal });
+    if (res.status < 200 || res.status >= 300) {
+      const err = new Error(`SOLVER connector returned HTTP ${res.status}`);
+      err.code = categorizeProviderError(res.status) || 'PROVIDER_UNAVAILABLE';
+      throw err;
+    }
+    const item = res.json?.item || res.json || {};
+    return {
+      remoteId: String(item.id || remoteId),
+      contentType,
+      title: String(item.title || ''),
+      slug: String(item.slug || ''),
+      status: String(item.status || 'draft'),
+      revision: item.revision || item.updatedAt || null,
+      fields: item
+    };
+  }
+
+  async applyApprovedChange({ integration, secretResolver, httpClient, proposal, signal }) {
+    const config = integration.config || {};
+    const basePath = config.pagesPath || '/solver-connector/v1/pages';
+    const isCreate = proposal.action === 'create_draft';
+    const path = isCreate ? basePath : `${basePath.replace(/\/+$/, '')}/${encodeURIComponent(String(proposal.remoteId))}`;
+    const secret = integration.authMethod === 'none' ? null : await secretResolver();
+    const headers = buildAuthHeaders(integration.authMethod, secret?.value, config);
+    const method = proposal.action === 'delete' ? 'DELETE' : (isCreate ? 'POST' : 'PATCH');
+    const res = await httpClient.request({
+      baseUrl: integration.baseUrl,
+      path,
+      allowedPathPrefixes: [basePath],
+      method,
+      headers,
+      body: method === 'DELETE' ? null : proposal.proposedFields,
+      readOnly: false,
+      signal
+    });
+    if (res.status < 200 || res.status >= 300) {
+      const err = new Error(`SOLVER connector write failed (HTTP ${res.status})`);
+      err.code = categorizeProviderError(res.status) || 'PROVIDER_UNAVAILABLE';
+      throw err;
+    }
+    const item = res.json?.item || res.json || {};
+    return {
+      remoteId: String(item.id || proposal.remoteId || ''),
+      remoteRevisionAfter: String(item.revision || item.updatedAt || Date.now()),
+      status: item.status || 'updated'
+    };
+  }
+
+  async verifyChange({ integration, secretResolver, httpClient, remoteContentType, remoteId, signal }) {
+    try {
+      const detail = await this.readContentDetail({ integration, secretResolver, httpClient, contentType: remoteContentType, remoteId, signal });
+      return { verified: true, remoteRevision: detail.revision, status: detail.status };
+    } catch (error) {
+      return { verified: false, reason: error.code || 'VERIFICATION_FAILED' };
+    }
+  }
+
+  async rollback({ integration, secretResolver, httpClient, operation, signal }) {
+    if (!operation?.remoteId || !operation?.beforeSnapshot) {
+      const err = new Error('Rollback is not supported for this operation.');
+      err.code = 'UNSUPPORTED';
+      throw err;
+    }
+    const config = integration.config || {};
+    const basePath = config.pagesPath || '/solver-connector/v1/pages';
+    const path = `${basePath.replace(/\/+$/, '')}/${encodeURIComponent(String(operation.remoteId))}`;
+    const secret = integration.authMethod === 'none' ? null : await secretResolver();
+    const headers = buildAuthHeaders(integration.authMethod, secret?.value, config);
+    const res = await httpClient.request({
+      baseUrl: integration.baseUrl,
+      path,
+      allowedPathPrefixes: [basePath],
+      method: 'PATCH',
+      headers,
+      body: operation.beforeSnapshot,
+      readOnly: false,
+      signal
+    });
+    if (res.status < 200 || res.status >= 300) {
+      const err = new Error(`SOLVER connector rollback failed (HTTP ${res.status})`);
+      err.code = categorizeProviderError(res.status) || 'PROVIDER_UNAVAILABLE';
+      throw err;
+    }
+    const item = res.json?.item || res.json || {};
+    return { remoteId: String(item.id || operation.remoteId), remoteRevisionAfter: String(item.revision || Date.now()) };
+  }
 }

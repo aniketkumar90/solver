@@ -12,6 +12,9 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [remoteId,setRemoteId]=useState('');
   const [title,setTitle]=useState('');
   const [content,setContent]=useState('');
+  const [editingProposalId,setEditingProposalId]=useState('');
+  const [editTitle,setEditTitle]=useState('');
+  const [editContent,setEditContent]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -97,6 +100,24 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       await loadWorkspace(selected);
     }catch(e){
       setError(e.response?.data?.error||'Rejection failed.');
+    }finally{setBusy(false);}
+  }
+
+  async function saveProposalEdit(e){
+    e.preventDefault();
+    if(!selected||!editingProposalId)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
+      const proposedFields={};
+      if(editTitle)proposedFields.title=editTitle;
+      if(editContent)proposedFields.content=editContent;
+      await api.patch(`${base}/proposals/${editingProposalId}`,{proposedFields});
+      setEditingProposalId('');
+      setNotice('Draft proposal updated.');
+      await loadWorkspace(selected);
+    }catch(e){
+      setError(e.response?.data?.error||'Could not update proposal.');
     }finally{setBusy(false);}
   }
 
@@ -190,21 +211,32 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
             </form>
           )}
           <h3>Proposals</h3>
+          {!readOnly&&editingProposalId&&(
+            <form onSubmit={saveProposalEdit} className="panel">
+              <h4>Edit pending draft</h4>
+              <label>Title<input value={editTitle} onChange={e=>setEditTitle(e.target.value)}/></label>
+              <label>Content<textarea rows="3" value={editContent} onChange={e=>setEditContent(e.target.value)}/></label>
+              <div className="panel-actions">
+                <button className="btn btn-dark" disabled={busy}>Save draft edits</button>
+                <button type="button" className="btn btn-outline" onClick={()=>setEditingProposalId('')}>Cancel</button>
+              </div>
+            </form>
+          )}
           {proposals.length?(
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Proposal</th><th>Action</th><th>Diff fields</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Proposal</th><th>Action</th><th>Diff (before → after)</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                   {proposals.map(p=>(
                     <tr key={p.proposalId}>
                       <td>{p.remoteContentType} {p.remoteId||'(new draft)'}</td>
                       <td>{p.action}</td>
-                      <td>{(p.diffSummary||[]).map(d=>d.field).join(', ')||'—'}</td>
+                      <td>{(p.diffSummary||[]).map(d=>`${d.field}: ${String(d.before??'—').slice(0,40)} → ${String(d.after??'—').slice(0,40)}`).join(' | ')||'—'}</td>
                       <td>{p.status}</td>
                       <td>
                         {!readOnly&&(
                           <div className="panel-actions">
-                            {p.status==='pending_approval'&&<><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>approveProposal(p)}>Approve</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
+                            {p.status==='pending_approval'&&<><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>{setEditingProposalId(p.proposalId);setEditTitle(p.proposedFields?.title||'');setEditContent(p.proposedFields?.content||'');}}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>approveProposal(p)}>Approve</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
                             {p.status==='approved'&&<><button className="btn btn-small btn-dark" disabled={busy} onClick={()=>applyProposal(p)}>Apply</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
                           </div>
                         )}
