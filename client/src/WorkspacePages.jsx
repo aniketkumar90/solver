@@ -145,25 +145,47 @@ export function AnalyticsPage() {
       <div className="panel-heading"><div><h1>Analytics</h1><p>GA4 traffic metrics, landing pages, and historical trends. Metrics show setup-required until synced or imported.</p></div></div>
       {(siteErr || error) && <div className="alert error">{siteErr || error}</div>}
       {notice && <div className="alert success">{notice}</div>}
-      {loading ? <p>Loading websites…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={setWebsiteId} />}
-      <label>Date range
-        <select value={days} onChange={e => setDays(Number(e.target.value))}>
-          <option value={7}>Last 7 days</option>
-          <option value={30}>Last 30 days</option>
-          <option value={90}>Last 90 days</option>
-        </select>
-      </label>
-      {googleStatus && <p><b>Google Integration:</b> {googleStatus.connected ? 'Connected' : googleStatus.pendingExternalCredentials ? 'Pending server OAuth credentials' : 'Not connected'}</p>}
-      {!readOnly && googleStatus?.connected && (
-        <form onSubmit={syncGa4}>
-          <div className="panel-actions"><button type="button" className="btn btn-outline" disabled={busy} onClick={loadGa4Properties}>Load GA4 properties</button></div>
-          {ga4Props.length > 0 && <ul>{ga4Props.map(p => <li key={p.propertyId}>{p.displayName} ({p.propertyId})</li>)}</ul>}
-          <label>GA4 Property ID<input required value={propertyId} onChange={e => setPropertyId(e.target.value)} placeholder="123456789" /></label>
-          <label>Start date<input type="date" required value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
-          <label>End date<input type="date" required value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
-          <button className="btn btn-dark" disabled={busy}>Sync GA4 Report</button>
-        </form>
-      )}
+      <div className="gsc-toolbar-card">
+        <div className="gsc-toolbar-top">
+          <div className="gsc-toolbar-site">
+            {loading ? <p>Loading websites…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={setWebsiteId} />}
+            <label>Date range
+              <select value={days} onChange={e => setDays(Number(e.target.value))}>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </select>
+            </label>
+          </div>
+          {googleStatus && (
+            <div className="gsc-toolbar-status">
+              <span className={`status ${googleStatus.connected ? 'connected' : 'pending'}`}>
+                {googleStatus.connected ? 'Google Connected' : googleStatus.pendingExternalCredentials ? 'Pending OAuth Config' : 'Not Connected'}
+              </span>
+              {!readOnly && googleStatus?.connected && (
+                <button type="button" className="btn btn-small btn-outline" disabled={busy} onClick={loadGa4Properties}>Load GA4 properties</button>
+              )}
+            </div>
+          )}
+        </div>
+        {ga4Props.length > 0 && (
+          <div className="gsc-prop-chips">
+            {ga4Props.map(p => (
+              <button key={p.propertyId} type="button" className={`btn btn-small ${propertyId === p.propertyId ? 'btn-dark' : 'btn-outline'}`} onClick={() => setPropertyId(p.propertyId)}>
+                {p.displayName} ({p.propertyId})
+              </button>
+            ))}
+          </div>
+        )}
+        {!readOnly && googleStatus?.connected && (
+          <form className="gsc-sync-bar" onSubmit={syncGa4}>
+            <label>GA4 Property ID<input required value={propertyId} onChange={e => setPropertyId(e.target.value)} placeholder="123456789" /></label>
+            <label>Start date<input type="date" required value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
+            <label>End date<input type="date" required value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
+            <button className="btn btn-dark" disabled={busy}>Sync GA4 Report</button>
+          </form>
+        )}
+      </div>
       <div className="stats-grid">
         <div className="panel"><h3>Sessions</h3><strong>{overview?.ga4?.configured ? totals.sessions.toLocaleString() : '0'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 sessions' : 'Setup required'}</small></div>
         <div className="panel"><h3>Users</h3><strong>{overview?.ga4?.configured ? totals.users.toLocaleString() : '0'}</strong><small>{overview?.ga4?.configured ? 'Recorded GA4 users' : 'Setup required'}</small></div>
@@ -473,27 +495,43 @@ export function SearchConsolePage() {
       <div className="panel-heading"><div><h1>Search Console</h1><p>Google Search Console OAuth connection, properties, queries, pages, clicks, impressions, CTR, and position.</p></div></div>
       {(siteErr || error) && <div className="alert error">{siteErr || error}</div>}
       {notice && <div className="alert success">{notice}</div>}
-      {loading ? <p>Loading…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={id => { setGscPage(1); setWebsiteId(id); }} />}
-      {gStatus && (
-        <div className="panel-actions">
-          <span>Status: <b>{gStatus.connected ? 'Connected' : gStatus.pendingExternalCredentials ? 'Pending Google OAuth client credentials' : 'Not connected'}</b></span>
-          {!readOnly && !gStatus.connected && <button className="btn btn-dark" disabled={busy || !websiteId} onClick={startOAuth}>Connect Google Search Console</button>}
-          {gStatus.connected && <><button className="btn btn-outline" disabled={busy} onClick={loadProperties}>Load properties</button>{!readOnly && <button className="btn btn-outline" disabled={busy} onClick={revokeOAuth}>Disconnect</button>}</>}
+      <div className="gsc-toolbar-card">
+        <div className="gsc-toolbar-top">
+          <div className="gsc-toolbar-site">
+            {loading ? <p>Loading…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={id => { setGscPage(1); setWebsiteId(id); }} />}
+          </div>
+          {gStatus && (
+            <div className="gsc-toolbar-status">
+              <span className={`status ${gStatus.connected ? 'connected' : 'pending'}`}>
+                {gStatus.connected ? 'Connected' : gStatus.pendingExternalCredentials ? 'Pending OAuth Credentials' : 'Not Connected'}
+              </span>
+              {!readOnly && !gStatus.connected && <button className="btn btn-small btn-dark" disabled={busy || !websiteId} onClick={startOAuth}>Connect Google Search Console</button>}
+              {gStatus.connected && <><button className="btn btn-small btn-outline" disabled={busy} onClick={loadProperties}>Load properties</button>{!readOnly && <button className="btn btn-small btn-outline" disabled={busy} onClick={revokeOAuth}>Disconnect</button>}</>}
+            </div>
+          )}
         </div>
-      )}
-      {!readOnly && gStatus?.connected && (
-        <form onSubmit={syncGsc}>
-          <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
-          <label>Start date<input type="date" required value={startDate} onChange={e => { setGscPage(1); setStartDate(e.target.value); }} /></label>
-          <label>End date<input type="date" required value={endDate} onChange={e => { setGscPage(1); setEndDate(e.target.value); }} /></label>
-          <button className="btn btn-dark" disabled={busy}>Sync Search Analytics</button>
-        </form>
-      )}
-      {properties.length > 0 && <ul>{properties.map(p => <li key={p.siteUrl}>{p.siteUrl} ({p.permissionLevel})</li>)}</ul>}
-      <div className="panel-actions">
-        {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
-          <button key={d} type="button" className="btn btn-small btn-outline" onClick={() => setQuickRange(d)}>{label}</button>
-        ))}
+        {properties.length > 0 && (
+          <div className="gsc-prop-chips">
+            {properties.map(p => (
+              <button key={p.siteUrl} type="button" className={`btn btn-small ${propertyUrl === p.siteUrl ? 'btn-dark' : 'btn-outline'}`} onClick={() => { setGscPage(1); setPropertyUrl(p.siteUrl); }}>
+                {p.siteUrl}
+              </button>
+            ))}
+          </div>
+        )}
+        {!readOnly && gStatus?.connected && (
+          <form className="gsc-sync-bar" onSubmit={syncGsc}>
+            <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
+            <label>Start date<input type="date" required value={startDate} onChange={e => { setGscPage(1); setStartDate(e.target.value); }} /></label>
+            <label>End date<input type="date" required value={endDate} onChange={e => { setGscPage(1); setEndDate(e.target.value); }} /></label>
+            <button className="btn btn-dark" disabled={busy}>Sync Search Analytics</button>
+          </form>
+        )}
+        <div className="gsc-range-pills">
+          {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
+            <button key={d} type="button" className="btn btn-small btn-outline" onClick={() => setQuickRange(d)}>{label}</button>
+          ))}
+        </div>
       </div>
       <div className="stats-grid">
         <button type="button" aria-pressed={activeMetrics.clicks} onClick={() => toggleMetric('clicks')} className={`panel gsc-kpi-card clicks ${activeMetrics.clicks ? 'active' : ''}`}>
