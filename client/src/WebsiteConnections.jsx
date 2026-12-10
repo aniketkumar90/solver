@@ -65,12 +65,21 @@ export default router;`;
       crypto.getRandomValues(bytes);
       const token='slv_'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
       const keyName=(credentialKeyName||'primary').trim()||'primary';
-      await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials`,{
-        integrationKey:'solver_connector',
-        keyName,
-        credentialType:'bearer_token',
-        value:token
-      });
+      const existingRes=await api.get(`/websites/${websiteId}/environments/${environmentId}/credentials`).catch(()=>({data:{items:[]}}));
+      const existing=(existingRes.data?.items||[]).find(c=>c.integrationKey==='solver_connector'&&c.keyName===keyName&&c.status==='active');
+      if(existing){
+        await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials/${existing.credentialId}/rotate`,{
+          value:token,
+          credentialType:'api_token'
+        });
+      }else{
+        await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials`,{
+          integrationKey:'solver_connector',
+          keyName,
+          credentialType:'api_token',
+          value:token
+        });
+      }
       setGeneratedToken(token);
       setNotice(`Token generated and encrypted in Credential Vault under key "${keyName}". Copy it once into your website's SOLVER_CONNECTOR_TOKEN env var.`);
     }catch(e){
@@ -213,7 +222,7 @@ export default router;`;
             <label>GraphQL endpoint path<input required value={graphqlEndpoint} onChange={e=>setGraphqlEndpoint(e.target.value)}/></label>
           )}
           {provider==='solver_connector'&&(
-            <div className="panel" style={{margin:'0.75rem 0',padding:'0.9rem',background:'#fffaf7',border:'1px solid #f4d8c8'}}>
+            <div className="panel" style={{gridColumn:'1 / -1',margin:'0.5rem 0',padding:'1rem',background:'#fffaf7',border:'1px solid #f4d8c8'}}>
               <div className="panel-heading" style={{marginBottom:'0.5rem'}}>
                 <div>
                   <strong style={{fontSize:'0.9rem'}}>Custom Website Connector Setup (Node / Express / Next.js)</strong>
