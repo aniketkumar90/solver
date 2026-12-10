@@ -193,7 +193,14 @@ function deterministicOptimizePost(item, gscQueries = []) {
     const existingDateM = detLatest[0].match(/\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d{2}\*?/i);
     const deadlineLabel = existingDateM ? existingDateM[0].replace(/\*$/, '') : fallbackDate;
     const topicPrefix = focusKeyword.replace(/\s+(?:Admission|20\d{2}).*$/i, '').trim() || 'Admission';
-    const simpleBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${topicPrefix} admission process has started. Eligible candidates can register before the last date of ${deadlineLabel}*.${srcHtml}</p></li></ul>`;
+    const seedIdx = topicPrefix.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 4;
+    const variants = [
+      `${topicPrefix} has opened registrations for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} intake. Interested applicants can submit their forms before ${deadlineLabel}*.`,
+      `Admissions are now open at ${topicPrefix} for the current academic cycle. Eligible candidates should apply online prior to the tentative deadline of ${deadlineLabel}*.`,
+      `Online applications for ${topicPrefix} ${currentYear} programmes are currently underway. Prospective learners must complete registration before ${deadlineLabel}*.`,
+      `${topicPrefix} has started accepting applications for its ${currentYear} distance learning batch. Students can apply on or before ${deadlineLabel}*.`
+    ];
+    const simpleBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${variants[seedIdx]}${srcHtml}</p></li></ul>`;
     content = content.replace(latestRx, simpleBlock);
   }
 
@@ -355,8 +362,8 @@ export async function generateAiPostOptimization({
         `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
         `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years 2022-2025 to ${currentYear} and strip HTML entities like &#038;).`,
-        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) crisp <p style="text-align: justify;">...</p> paragraph (60-90 words total, NEVER 2 paragraphs). ${bp.type === 'Courses' ? `Cover the course admission overview, key eligibility/career scope, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).` : `Cover the university's UG, PG, Diploma & Certificate (and main courses offered) admission for ${currentYear}, accreditation/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword naturally.`,
-        `3. SHORT & SIMPLE LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Match this exact simple style: "VMOU admission process has started. Eligible candidates can register before the last date of ${futureLabel}*."`,
+        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) crisp <p style="text-align: justify;">...</p> paragraph (60-90 words total, NEVER 2 paragraphs) with natural human word variety and varied sentence order (use synonyms like commenced/opened/invited, applicants/learners/candidates, deadline/closing date, session/cycle — never copy-paste the same template across posts). ${bp.type === 'Courses' ? `Cover the course admission overview, key eligibility/career scope, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).` : `Cover the university's UG, PG, Diploma & Certificate (and main courses offered) admission for ${currentYear}, accreditation/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword naturally.`,
+        `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Vary the phrasing and word order naturally using synonyms (started/opened/underway, candidates/learners/applicants, last date/closing date) so every university/course post sounds unique while staying super simple — e.g. "Admissions at [Name] are open for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`,
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
         `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending student questions not already covered in the article (e.g., assignment, practical, student portal, scholarship, or exam validity). Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
@@ -380,7 +387,7 @@ export async function generateAiPostOptimization({
         },
         body: {
           model: cfg.model,
-          temperature: 0.3,
+          temperature: 0.55,
           max_tokens: 1800,
           ...(cfg.provider === 'groq' || cfg.provider === 'openai' ? { response_format: { type: 'json_object' } } : {}),
           messages: [
