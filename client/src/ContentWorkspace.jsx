@@ -23,6 +23,10 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [aiReport,setAiReport]=useState(null);
+  const [editorPost,setEditorPost]=useState(null);
+  const [editorMode,setEditorMode]=useState('visual');
+  const [findText,setFindText]=useState('');
+  const [replaceText,setReplaceText]=useState('');
 
   const selected=connections.find(c=>c.integrationId===selectedId)||null;
 
@@ -71,6 +75,104 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
     }finally{setBusy(false);}
   }
 
+  function computeEditorSeo(post){
+    if(!post)return{score:0,words:0,checks:[]};
+    const t=String(post.title||'').trim();
+    const md=String(post.metaDescription||'').trim();
+    const kw=String(post.focusKeyword||'').trim();
+    const html=String(post.content||'');
+    const plain=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+    const words=plain?plain.split(' ').length:0;
+    const checks=[
+      ['Title 20–65 chars',t.length>=20&&t.length<=65],
+      ['Meta description 70–160 chars',md.length>=70&&md.length<=160],
+      ['Focus keyword set',Boolean(kw)],
+      ['600+ words',words>=600],
+      ['Has H2/H3 headings',/<h[23][^>]*>/i.test(html)],
+      ['Current 2026 dates',!/\b(2022|2023|2024|2025)\b/.test(`${t} ${md} ${plain}`)]
+    ];
+    const passed=checks.filter(c=>c[1]).length;
+    return{score:Math.round((passed/checks.length)*100),words,checks};
+  }
+
+  async function openPostEditor(item){
+    if(!selected)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
+      const r=await api.get(`${base}/content/${encodeURIComponent(item.remoteId)}?contentType=${encodeURIComponent(contentType)}`);
+      const d=r.data?.item||{};
+      const f=d.fields||d;
+      const toDateInput=v=>{
+        if(!v)return new Date().toISOString().slice(0,10);
+        const dt=new Date(v);
+        return Number.isNaN(dt.getTime())?new Date().toISOString().slice(0,10):dt.toISOString().slice(0,10);
+      };
+      setEditorPost({
+        remoteId:item.remoteId,
+        title:f.title||item.title||'',
+        slug:f.slug||item.slug||'',
+        metaTitle:f.metaTitle||f.title||item.title||'',
+        metaDescription:f.metaDescription||f.excerpt||'',
+        focusKeyword:f.focusKeyword||item.focusKeyword||'',
+        category:f.category||item.category||'University',
+        content:f.content||'',
+        status:String(f.status||item.status||'draft').toLowerCase()==='published'?'Published':'Draft',
+        publishDate:toDateInput(f.publishDate),
+        updatedDate:toDateInput(f.updatedDate||f.updatedAt)
+      });
+      setEditorMode('visual');
+    }catch(e){
+      setError(e.response?.data?.error||'Unable to load full post content.');
+    }finally{setBusy(false);}
+  }
+
+  function applyFindReplace(){
+    if(!editorPost||!findText)return;
+    const esc=findText.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const rx=new RegExp(esc,'g');
+    setEditorPost(p=>({
+      ...p,
+      title:p.title.replace(rx,replaceText),
+      metaTitle:p.metaTitle.replace(rx,replaceText),
+      metaDescription:p.metaDescription.replace(rx,replaceText),
+      content:p.content.replace(rx,replaceText)
+    }));
+    setNotice(`Replaced "${findText}" across title, meta, and content.`);
+  }
+
+  async function saveEditorProposal(publishNow=false){
+    if(!selected||!editorPost)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
+      const targetAction=publishNow?'publish':(editorPost.status==='Published'?'update_seo_meta':'update_draft');
+      const proposedFields={
+        title:editorPost.title,
+        slug:editorPost.slug,
+        metaTitle:editorPost.metaTitle,
+        metaDescription:editorPost.metaDescription,
+        focusKeyword:editorPost.focusKeyword,
+        category:editorPost.category,
+        content:editorPost.content,
+        status:publishNow?'Published':editorPost.status,
+        publishDate:new Date(editorPost.publishDate).toISOString(),
+        refreshPublishDate:publishNow
+      };
+      await api.post(`${base}/proposals`,{
+        remoteContentType:contentType,
+        remoteId:editorPost.remoteId,
+        action:targetAction,
+        proposedFields
+      });
+      setNotice(`Proposal created for "${editorPost.title}". Review diff & click Approve → Apply below.`);
+      setEditorPost(null);
+      await loadWorkspace(selected);
+    }catch(e){
+      setError(e.response?.data?.error||'Could not save editor proposal.');
+    }finally{setBusy(false);}
+  }
+
   async function aiOptimizePost(item){
     if(!selected)return;
     setBusy(true);setError('');setNotice('');setAiReport(null);
@@ -81,6 +183,20 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         publish:String(item.status).toLowerCase()==='draft'
       });
       setAiReport(r.data);
+      const pf=r.data?.proposal?.proposedFields;
+      if(editorPost&&pf){
+        setEditorPost(p=>({
+          ...p,
+          title:pf.title||p.title,
+          metaTitle:pf.metaTitle||p.metaTitle,
+          metaDescription:pf.metaDescription||p.metaDescription,
+          focusKeyword:pf.focusKeyword||p.focusKeyword,
+          content:pf.content||p.content,
+          publishDate:new Date().toISOString().slice(0,10),
+          updatedDate:new Date().toISOString().slice(0,10),
+          status:pf.status||p.status
+        }));
+      }
       setNotice(`Audit & optimization complete for "${item.title}" (Score ${r.data.audit?.score ?? '—'}/100). Review proposal below and click Approve → Apply.`);
       await loadWorkspace(selected);
     }catch(e){
@@ -91,10 +207,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   async function quickActionProposal(item, nextAction){
     if(!selected)return;
     if(nextAction==='edit'){
-      setAction(item.status==='published'?'update_seo_meta':'update_draft');
-      setRemoteId(item.remoteId);
-      setTitle(item.title||'');
-      setNotice(`Selected "${item.title}" for editing below.`);
+      await openPostEditor(item);
       return;
     }
     setBusy(true);setError('');setNotice('');
@@ -239,7 +352,88 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
             </label>
             <button className="btn btn-outline" disabled={busy||!selected} onClick={loadRemoteContent}>Load authorized content</button>
           </div>
-          {items.length>0&&(()=>{
+          {editorPost&&(()=>{
+            const seo=computeEditorSeo(editorPost);
+            const todayStr=new Date().toISOString().slice(0,10);
+            return (
+              <div className="post-editor-shell">
+                <div className="post-editor-topbar">
+                  <div>
+                    <h3>Edit Blog: {editorPost.title}</h3>
+                    <small>/{editorPost.slug}</small>
+                  </div>
+                  <div className="panel-actions">
+                    <button type="button" className="btn btn-small btn-dark" disabled={busy} onClick={()=>aiOptimizePost({remoteId:editorPost.remoteId,title:editorPost.title,status:editorPost.status})}>Audit &amp; AI Fix</button>
+                    <button type="button" className="btn btn-small btn-outline" onClick={()=>setEditorPost(null)}>← Back to Posts</button>
+                  </div>
+                </div>
+                <div className="post-editor-seo-bar">
+                  <div className="post-editor-score">
+                    <strong>{seo.score}<span>/100</span></strong>
+                    <div><b>SEO Level: {seo.score>=80?'Excellent':seo.score>=60?'Good':'Needs Work'}</b><small>{seo.words} words · {seo.checks.filter(c=>c[1]).length}/{seo.checks.length} checks passed</small></div>
+                  </div>
+                  <div className="post-editor-checks">
+                    {seo.checks.map(([label,ok])=>(
+                      <span key={label} className={`status ${ok?'connected':'pending'}`}>{ok?'✓':'!'} {label}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="post-editor-grid">
+                  <div className="post-editor-main">
+                    <label>Permalink / Slug<input value={editorPost.slug} onChange={e=>setEditorPost({...editorPost,slug:e.target.value})}/></label>
+                    <label>Blog Title ({editorPost.title.length} chars)<input value={editorPost.title} onChange={e=>setEditorPost({...editorPost,title:e.target.value})}/></label>
+                    <div className="post-editor-meta-row">
+                      <label>Meta Title ({editorPost.metaTitle.length}/65)<input value={editorPost.metaTitle} onChange={e=>setEditorPost({...editorPost,metaTitle:e.target.value})}/></label>
+                      <label>Focus Keyword<input value={editorPost.focusKeyword} onChange={e=>setEditorPost({...editorPost,focusKeyword:e.target.value})}/></label>
+                    </div>
+                    <label>Meta Description ({editorPost.metaDescription.length}/160)<textarea rows="2" value={editorPost.metaDescription} onChange={e=>setEditorPost({...editorPost,metaDescription:e.target.value})}/></label>
+                    <div className="post-find-replace">
+                      <input placeholder="Find (e.g. 15 November 2026)" value={findText} onChange={e=>setFindText(e.target.value)}/>
+                      <input placeholder="Replace with (e.g. 25 December 2026)" value={replaceText} onChange={e=>setReplaceText(e.target.value)}/>
+                      <button type="button" className="btn btn-small btn-outline" onClick={applyFindReplace}>Replace All</button>
+                    </div>
+                    <div className="post-editor-content-head">
+                      <b>Blog Content</b>
+                      <div className="panel-actions">
+                        <button type="button" className={`btn btn-small ${editorMode==='visual'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('visual')}>Visual Preview</button>
+                        <button type="button" className={`btn btn-small ${editorMode==='html'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('html')}>&lt;/&gt; HTML Code</button>
+                      </div>
+                    </div>
+                    {editorMode==='visual'?(
+                      <div className="post-visual-preview" dangerouslySetInnerHTML={{__html:editorPost.content}} />
+                    ):(
+                      <textarea className="post-html-textarea" rows="16" value={editorPost.content} onChange={e=>setEditorPost({...editorPost,content:e.target.value})}/>
+                    )}
+                  </div>
+                  <aside className="post-editor-side">
+                    <h4>Publishing Settings</h4>
+                    <label>Category<input value={editorPost.category} onChange={e=>setEditorPost({...editorPost,category:e.target.value})}/></label>
+                    <label>
+                      <span>Published date <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,publishDate:todayStr})}>Today</button></span>
+                      <input type="date" value={editorPost.publishDate} onChange={e=>setEditorPost({...editorPost,publishDate:e.target.value})}/>
+                    </label>
+                    <label>
+                      <span>Last updated date <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,updatedDate:todayStr})}>Set Today</button></span>
+                      <input type="date" value={editorPost.updatedDate} onChange={e=>setEditorPost({...editorPost,updatedDate:e.target.value})}/>
+                    </label>
+                    <label>Post status
+                      <select value={editorPost.status} onChange={e=>setEditorPost({...editorPost,status:e.target.value})}>
+                        <option value="Draft">Draft</option>
+                        <option value="Published">Published</option>
+                      </select>
+                    </label>
+                    {!readOnly&&(
+                      <div className="post-editor-save-actions">
+                        <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>saveEditorProposal(false)}>Save Edit Proposal</button>
+                        <button type="button" className="btn btn-dark" disabled={busy} onClick={()=>saveEditorProposal(true)}>Create Publish Proposal</button>
+                      </div>
+                    )}
+                  </aside>
+                </div>
+              </div>
+            );
+          })()}
+          {!editorPost&&items.length>0&&(()=>{
             const publishedCount=items.filter(x=>String(x.status).toLowerCase()==='published').length;
             const draftCount=items.filter(x=>String(x.status).toLowerCase()==='draft').length;
             const categories=[...new Set(items.map(x=>x.category).filter(Boolean))];
