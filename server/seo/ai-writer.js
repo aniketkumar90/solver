@@ -376,7 +376,7 @@ export async function generateAiPostOptimization({
       ].join('\n');
 
       const aiHttp = new SafeApiHttpClient({ timeoutMs: 20000 });
-      const res = await aiHttp.request({
+      const callCompletion = (modelName) => aiHttp.request({
         baseUrl: cfg.baseUrl,
         path: cfg.path,
         allowedPathPrefixes: [cfg.path],
@@ -386,7 +386,7 @@ export async function generateAiPostOptimization({
           'content-type': 'application/json'
         },
         body: {
-          model: cfg.model,
+          model: modelName,
           temperature: 0.55,
           max_tokens: 1800,
           ...(cfg.provider === 'groq' || cfg.provider === 'openai' ? { response_format: { type: 'json_object' } } : {}),
@@ -397,6 +397,34 @@ export async function generateAiPostOptimization({
         },
         readOnly: false
       });
+
+      let res = await callCompletion(cfg.model);
+      if ((res.status === 404 || res.status === 400) && cfg.provider === 'groq') {
+        const modelsRes = await aiHttp.request({
+          baseUrl: cfg.baseUrl,
+          path: '/openai/v1/models',
+          allowedPathPrefixes: ['/openai/v1/models'],
+          method: 'GET',
+          headers: { authorization: `Bearer ${cfg.apiKey}` },
+          readOnly: true
+        });
+        const available = (Array.isArray(modelsRes.json?.data) ? modelsRes.json.data : [])
+          .map(m => String(m?.id || ''))
+          .filter(id => id && id !== cfg.model && !/whisper|guard|tts|safeguard|orpheus|playai/i.test(id));
+        const preferredOrder = [
+          'openai/gpt-oss-120b',
+          'meta-llama/llama-4-maverick-17b-128e-instruct',
+          'meta-llama/llama-4-scout-17b-16e-instruct',
+          'qwen/qwen3-32b',
+          'llama-3.1-8b-instant',
+          'openai/gpt-oss-20b',
+          'gemma2-9b-it'
+        ];
+        const fallbackModel = preferredOrder.find(p => available.includes(p)) || available[0];
+        if (fallbackModel) {
+          res = await callCompletion(fallbackModel);
+        }
+      }
 
       if (res.status < 200 || res.status >= 300) {
         const errMsg = res.json?.error?.message || String(res.body || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 180) || `HTTP ${res.status}`;
