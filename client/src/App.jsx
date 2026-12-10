@@ -126,13 +126,32 @@ function WebsiteProfileControls({website,onChange=()=>{}}){
 }
 
 function WebsiteDetails({admin=false}){
-  const {websiteId}=useParams(),[searchParams,setSearchParams]=useSearchParams(),[data,setData]=useState(null),[token,setToken]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const {websiteId:rawParam}=useParams(),nav=useNavigate(),[searchParams,setSearchParams]=useSearchParams(),[resolvedId,setResolvedId]=useState(()=>rawParam?.startsWith('SITE-')?rawParam:''),[data,setData]=useState(null),[token,setToken]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
   const activeTab=searchParams.get('tab')||'overview';
   const setTab=t=>setSearchParams({tab:t},{replace:true});
-  const endpoint=admin?`/admin/connectors/${websiteId}`:`/websites/${websiteId}/connection`;
-  const load=()=>api.get(endpoint).then(r=>setData(r.data)).catch(e=>setError(e.response?.data?.error||'Unable to load connection details'));
-  useEffect(()=>{load()},[websiteId]);
-  useEffect(()=>{const nm=data?.website?.name||'';window.dispatchEvent(new CustomEvent('solver:sitename',{detail:nm}));return()=>window.dispatchEvent(new CustomEvent('solver:sitename',{detail:''}));},[data?.website?.name]);
+  const slugifyName=n=>String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  useEffect(()=>{
+    if(!rawParam)return;
+    if(rawParam.startsWith('SITE-')){setResolvedId(rawParam);return;}
+    api.get('/websites?limit=100').then(r=>{
+      const found=(r.data.items||[]).find(x=>slugifyName(x.name)===rawParam.toLowerCase()||x.websiteId===rawParam);
+      if(found)setResolvedId(found.websiteId);
+      else setError('Website not found');
+    }).catch(()=>setError('Unable to load website'));
+  },[rawParam]);
+  const websiteId=resolvedId;
+  const endpoint=websiteId?(admin?`/admin/connectors/${websiteId}`:`/websites/${websiteId}/connection`):'';
+  const load=()=>endpoint?api.get(endpoint).then(r=>setData(r.data)).catch(e=>setError(e.response?.data?.error||'Unable to load connection details')):Promise.resolve();
+  useEffect(()=>{if(websiteId)load()},[websiteId]);
+  useEffect(()=>{
+    const nm=data?.website?.name||'';
+    window.dispatchEvent(new CustomEvent('solver:sitename',{detail:nm}));
+    if(nm&&!admin&&rawParam?.startsWith('SITE-')){
+      const slug=slugifyName(nm);
+      if(slug)nav(`/app/websites/${slug}?tab=${encodeURIComponent(activeTab)}`,{replace:true});
+    }
+    return()=>window.dispatchEvent(new CustomEvent('solver:sitename',{detail:''}));
+  },[data?.website?.name]);
   async function action(name,method,path){setBusy(name);setError('');setMessage('');try{const r=await api[method](path,{});if(name==='token')setToken(r.data.token||'');else if(name==='revoke')setToken('');if(name!=='token')setMessage(name==='revoke'?'Authorization token revoked.':name==='discover'?'Public page discovery completed.':'Connection check completed.');await load()}catch(e){setError(e.response?.data?.error||'Request failed')}finally{setBusy('')}}
   if(!data)return <><PageTitle eyebrow="WEBSITE CONNECTION" title={websiteId}/>{error&&<div className="alert error">{error}</div>}</>;
   const w=data.website,discovery=data.discovery,authorized=data.authorization?.authorized;

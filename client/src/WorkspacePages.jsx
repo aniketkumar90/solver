@@ -83,7 +83,7 @@ function SitePicker({ websites, websiteId, setWebsiteId }) {
   return (
     <label>Website
       <select value={websiteId} onChange={e => setWebsiteId(e.target.value)}>
-        {websites.map(w => <option key={w.websiteId} value={w.websiteId}>{w.name} ({w.websiteId})</option>)}
+        {websites.map(w => <option key={w.websiteId} value={w.websiteId}>{w.name}</option>)}
       </select>
     </label>
   );
@@ -513,6 +513,12 @@ export function SearchConsolePage() {
         <div className="gsc-toolbar-top">
           <div className="gsc-toolbar-site">
             {loading ? <p>Loading…</p> : <SitePicker websites={websites} websiteId={websiteId} setWebsiteId={id => { setGscPage(1); setWebsiteId(id); }} />}
+            {!readOnly && gStatus?.connected && (
+              <form className="gsc-sync-inline" onSubmit={syncGsc}>
+                <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
+                <button className="btn btn-dark" disabled={busy}>Sync Search Analytics</button>
+              </form>
+            )}
           </div>
           {gStatus && (
             <div className="gsc-toolbar-status">
@@ -539,12 +545,6 @@ export function SearchConsolePage() {
             </div>
           );
         })()}
-        {!readOnly && gStatus?.connected && (
-          <form className="gsc-sync-bar" onSubmit={syncGsc}>
-            <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
-            <button className="btn btn-dark" disabled={busy}>Sync Search Analytics</button>
-          </form>
-        )}
         <div className="gsc-date-filter-row">
           <div className="gsc-range-pills">
             {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
