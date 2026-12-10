@@ -170,19 +170,25 @@ export async function runAutoPublishForWebsite({
             proposedFields: aiResult.proposedFields
           }
         });
+        const opId = `OP-${randomUUID()}`;
         await ContentOperation.create({
-          operationId: `OP-${randomUUID()}`,
+          operationId: opId,
           owner,
           websiteId,
           environmentId: integration.environmentId,
           integrationId: integration.integrationId,
+          proposalId: `AUTO-${opId}`,
+          idempotencyKey: `auto:${opId}`,
           remoteContentType: 'posts',
           remoteId: item.remoteId,
           action,
-          status: 'applied',
-          appliedBy: owner,
+          actor: owner,
+          approver: owner,
+          status: 'succeeded',
           remoteRevisionAfter: applyRes.remoteRevisionAfter || '',
-          verified: true
+          verificationResult: { verified: true },
+          startedAt: new Date(),
+          completedAt: new Date()
         });
         await SystemLog.create({
           actor: owner,
