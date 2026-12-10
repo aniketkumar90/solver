@@ -438,10 +438,24 @@ export function SearchConsolePage() {
   const setQuickRange = days => {
     const end = new Date();
     const start = new Date(end.getTime() - days * 86400_000);
-    setStartDate(start.toISOString().slice(0, 10));
-    setEndDate(end.toISOString().slice(0, 10));
+    const s = start.toISOString().slice(0, 10);
+    const e = end.toISOString().slice(0, 10);
+    setStartDate(s);
+    setEndDate(e);
     setGscPage(1);
+    if (!readOnly && gStatus?.connected && propertyUrl.trim() && !busy) {
+      setBusy(true); setError(''); setNotice('');
+      api.post(`/websites/${websiteId}/google/gsc/sync`, { propertyUrl: propertyUrl.trim(), startDate: s, endDate: e })
+        .then(r => { setNotice(`Synced ${r.data.syncedRows} GSC rows.`); return load(); })
+        .catch(err => setError(err.response?.data?.error || 'GSC sync failed.'))
+        .finally(() => setBusy(false));
+    }
   };
+  const activeRangeDays = (() => {
+    if (!startDate || !endDate) return null;
+    const diff = Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400_000);
+    return [1, 7, 28, 90].includes(diff) ? diff : null;
+  })();
   const gscDailyRows = gscItems.filter(x => x.query === '__DAILY_TOTAL__');
   const gscDetailRows = gscItems.filter(x => x.query !== '__DAILY_TOTAL__');
   const summaryRows = gscDailyRows.length ? gscDailyRows : gscDetailRows;
@@ -534,8 +548,9 @@ export function SearchConsolePage() {
           </form>
         )}
         <div className="gsc-range-pills">
+          <small style={{ color: '#64748b', fontWeight: 600 }}>Quick date filter:</small>
           {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
-            <button key={d} type="button" className="btn btn-small btn-outline" onClick={() => setQuickRange(d)}>{label}</button>
+            <button key={d} type="button" disabled={busy} className={`btn btn-small ${activeRangeDays === d ? 'btn-dark' : 'btn-outline'}`} onClick={() => setQuickRange(d)}>{label}</button>
           ))}
         </div>
       </div>

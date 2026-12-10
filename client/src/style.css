@@ -285,7 +285,10 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .gsc-toolbar-site label,.gsc-sync-bar label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#334155}
 .gsc-toolbar-site select,.gsc-sync-bar input{padding:8px 11px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff}
 .gsc-toolbar-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.gsc-sync-bar{display:grid;grid-template-columns:minmax(200px,1.5fr) 1fr 1fr auto;gap:10px;align-items:end;padding-top:10px;border-top:1px solid #e2e8f0}
+.gsc-sync-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding-top:10px;border-top:1px solid #e2e8f0}
+.gsc-sync-bar label:first-child{flex:1 1 220px}
+.gsc-sync-bar label{flex:0 1 160px}
+.gsc-sync-bar button{height:38px;white-space:nowrap}
 .gsc-prop-chips,.gsc-range-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @media(max-width:960px){.gsc-sync-bar{grid-template-columns:1fr}}
 @media(max-width:960px){.post-editor-grid,.post-editor-meta-row,.post-find-replace,.before-after-meta,.before-after-content-grid{grid-template-columns:1fr}}
