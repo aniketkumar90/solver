@@ -207,6 +207,31 @@ function deterministicOptimizePost(item, gscQueries = []) {
   };
 }
 
+async function fetchGoogleRelatedQueries(focusKeyword = '', title = '', httpClient) {
+  try {
+    const seed = String(focusKeyword || title || '').replace(/\s+(?:Admission|20\d{2}|Courses.*|\|.*)$/gi, '').trim();
+    if (!seed) return [];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await httpClient.request({
+        baseUrl: 'https://suggestqueries.google.com',
+        path: `/complete/search?client=firefox&q=${encodeURIComponent(seed)}`,
+        allowedPathPrefixes: ['/complete/search'],
+        method: 'GET',
+        readOnly: true,
+        signal: controller.signal
+      });
+      const suggestions = Array.isArray(res.json?.[1]) ? res.json[1] : [];
+      return [...new Set(suggestions.map(s => String(s || '').trim()).filter(Boolean))].slice(0, 8);
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return [];
+  }
+}
+
 async function fetchOfficialUniversityDates(content = '', httpClient, now = new Date()) {
   try {
     const urls = [...String(content || '').matchAll(/https:\/\/([a-z0-9.-]+\.(?:ac\.in|edu\.in|edu|ernet\.in))(\/[^"'\s<>)]*)?/gi)];
@@ -298,7 +323,11 @@ export async function generateAiPostOptimization({
   const cfg = getAiWriterConfig(env);
   const currentYear = String(now.getUTCFullYear());
   const todayIso = now.toISOString();
-  const officialDates = await fetchOfficialUniversityDates(item.content || '', httpClient, now);
+  const [officialDates, googleQueries] = await Promise.all([
+    fetchOfficialUniversityDates(item.content || '', httpClient, now),
+    fetchGoogleRelatedQueries(item.focusKeyword, item.title, httpClient)
+  ]);
+  const combinedQueries = [...new Set([...gscQueries, ...googleQueries])].slice(0, 10);
 
   let optimized = null;
   let usedAi = false;
@@ -321,7 +350,7 @@ export async function generateAiPostOptimization({
 
       const prompt = [
         `You are an expert human SEO editor for dleducationconnect.in. Optimize this ${bp.type} blog post for ${currentYear} freshness (Today is ${todayLabel}) WITHOUT deleting or shortening existing sections/tables/headings.`,
-        `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, introHtml, latestUpdateText, summary.`,
+        `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, introHtml, latestUpdateText, newFaqItems, summary.`,
         `Detected Category: ${bp.type}`,
         `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
@@ -330,7 +359,7 @@ export async function generateAiPostOptimization({
         `3. SHORT & SIMPLE LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Match this exact simple style: "VMOU admission process has started. Eligible candidates can register before the last date of ${futureLabel}*."`,
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
-        `6. KEYWORDS: Naturally weave relevant GSC queries: ${gscQueries.slice(0, 6).join(', ') || 'none'}.`,
+        `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending student questions not already covered in the article (e.g., assignment, practical, student portal, scholarship, or exam validity). Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
@@ -393,6 +422,20 @@ export async function generateAiPostOptimization({
               mergedContent = firstH > 0
                 ? `${mergedContent.slice(0, firstH)}${latestBlock}\n${mergedContent.slice(firstH)}`
                 : `${cleanIntro}\n${latestBlock}\n${rawHtml}`;
+            }
+          }
+          if (Array.isArray(parsed.newFaqItems) && parsed.newFaqItems.length > 0) {
+            const faqItemsHtml = parsed.newFaqItems
+              .slice(0, 2)
+              .filter(f => f && f.q && f.a)
+              .map(f => `<p style="text-align: justify;"><strong>Q: ${String(f.q).replace(/<[^>]+>/g, '').trim()}</strong><br>Ans: ${String(f.a).replace(/<[^>]+>/g, '').trim()}</p>`)
+              .join('\n');
+            if (faqItemsHtml) {
+              if (/Frequently Asked Questions|FAQ['’]?s/i.test(mergedContent)) {
+                mergedContent = `${mergedContent}\n${faqItemsHtml}`;
+              } else {
+                mergedContent = `${mergedContent}\n<h2><strong>Frequently Asked Questions</strong></h2>\n${faqItemsHtml}`;
+              }
             }
           }
           const origTitle = String(item.title || '').replace(/&#038;/g, '&').trim();
