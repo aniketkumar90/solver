@@ -13,8 +13,8 @@ export class SolverConnectorAdapter extends BaseProviderAdapter {
       { capability: 'content.drafts.read', access: 'read', supported: true, description: 'List draft content when permitted by connector scope' },
       { capability: 'seo.metadata.read', access: 'read', supported: true, description: 'Read SEO metadata via SOLVER connector' },
       { capability: 'content.drafts.write', access: 'write', supported: true, description: 'Create/update drafts via approved proposals' },
-      { capability: 'content.publish.write', access: 'write', supported: false, description: 'Publishing requires explicit site-level support' },
-      { capability: 'content.delete.write', access: 'write', supported: false, description: 'Deletion is disabled by default' }
+      { capability: 'content.publish.write', access: 'write', supported: true, description: 'Publish, unpublish, or schedule content via approved proposals' },
+      { capability: 'content.delete.write', access: 'write', supported: true, description: 'Delete content via approved proposals' }
     ];
   }
 
@@ -82,12 +82,27 @@ export class SolverConnectorAdapter extends BaseProviderAdapter {
         const res = await httpClient.request({ baseUrl: integration.baseUrl, path, allowedPathPrefixes: allowedPaths, method: 'GET', headers, readOnly: true, signal });
         const mapped = mapProbeResult(res, { okSummary: label });
         capabilities.push({ capability, access: 'read', status: mapped.status, evidenceSummary: mapped.evidenceSummary });
+        if (capability === 'content.pages.read') {
+          capabilities.push({
+            capability: 'content.drafts.read',
+            access: 'read',
+            status: mapped.status,
+            evidenceSummary: mapped.status === 'granted' ? 'Draft and published pages read endpoint verified' : mapped.evidenceSummary
+          });
+        }
       } catch (error) {
         capabilities.push({ capability, access: 'read', status: 'failed', evidenceSummary: error.message || 'Probe failed' });
+        if (capability === 'content.pages.read') {
+          capabilities.push({ capability: 'content.drafts.read', access: 'read', status: 'failed', evidenceSummary: error.message || 'Probe failed' });
+        }
       }
     }
 
-    capabilities.push({ capability: 'content.drafts.write', access: 'write', status: 'unverified', evidenceSummary: 'Write capabilities are not probed during read-only verification.' });
+    capabilities.push(
+      { capability: 'content.drafts.write', access: 'write', status: 'unverified', evidenceSummary: 'Write capabilities are not probed during read-only verification.' },
+      { capability: 'content.publish.write', access: 'write', status: 'unverified', evidenceSummary: 'Write capabilities are not probed during read-only verification.' },
+      { capability: 'content.delete.write', access: 'write', status: 'unverified', evidenceSummary: 'Write capabilities are not probed during read-only verification.' }
+    );
     const readResults = capabilities.filter(c => c.access === 'read');
     const allReadGranted = readResults.every(c => c.status === 'granted');
     return {
