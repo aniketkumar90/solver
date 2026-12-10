@@ -187,7 +187,7 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .slug-pill{font-size:11px;background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .cat-pill{font-size:11px;background:#eff6ff;color:#1d4ed8;padding:3px 9px;border-radius:999px;font-weight:600;white-space:nowrap}
 .website-workspace-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}
-.website-subnav{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:10px;position:sticky;top:84px;display:grid;gap:4px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
+.website-subnav{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:10px;position:static;display:grid;gap:4px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
 .website-subnav-head{padding:8px 10px 10px;border-bottom:1px solid #f1f5f9;margin-bottom:4px;display:grid;gap:2px}
 .website-subnav-head b{font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .website-subnav-head small{font-size:11px;color:#64748b;text-transform:capitalize}
