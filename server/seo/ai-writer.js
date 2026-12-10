@@ -209,6 +209,47 @@ async function fetchOfficialUniversityDates(content = '', httpClient, now = new 
   }
 }
 
+function detectBlogBlueprint(item = {}) {
+  const cat = String(item.category || '').toLowerCase();
+  const titleSlug = `${item.title || ''} ${item.slug || ''}`.toLowerCase();
+  const isCourse = cat.includes('course') || /\b(mba|mca|bba|bca|ba|bcom|ma|mcom|msc|msw|bed|b\.ed|pgdm|diploma|certificate)\b/.test(titleSlug) && !titleSlug.includes('university');
+  const existingHeadings = [...String(item.content || '').matchAll(/<h[23][^>]*>(.*?)<\/h[23]>/gi)]
+    .map(m => m[1].replace(/<[^>]+>/g, '').trim())
+    .filter(Boolean);
+
+  if (isCourse) {
+    return {
+      type: 'Courses',
+      existingHeadings,
+      blueprint: [
+        'Intro paragraph (<p style="text-align: justify;">) with course scope & deadline',
+        'Latest Updates <h3><strong><font color="#2563eb">... Latest Updates YYYY:</font></strong></h3> + <ul><li>... <b><font color="#2563eb"><a href="..." target="_blank" rel="noopener noreferrer">Source</a></font></b></li></ul>',
+        'Overview & Highlights YYYY',
+        'Eligibility Criteria YYYY',
+        'Top Universities & Fee Structure (<table>)',
+        'Distance vs Regular Comparison (<table>)',
+        'Admission Process YYYY (Step-by-Step)',
+        'Documents Required',
+        'Degree Recognition, Govt Job Validity & Career Scope / Salary',
+        "FAQ's: (Q: / Ans:)"
+      ]
+    };
+  }
+  return {
+    type: 'University',
+    existingHeadings,
+    blueprint: [
+      'Intro paragraph (<p style="text-align: justify;">) with university accreditation (UGC-DEB/NAAC) & deadline',
+      'Latest Updates <h3><strong><font color="#2563eb">... Latest Updates YYYY:</font></strong></h3> + <ul><li>... <b><font color="#2563eb"><a href="..." target="_blank" rel="noopener noreferrer">Source</a></font></b></li></ul>',
+      'University Overview / Highlights YYYY & About University',
+      'UG / PG / Diploma Admission YYYY & Courses, Eligibility & Fee List (<table>)',
+      'Admission Process YYYY (Step-by-Step) & Documents Required',
+      'Benefits, LMS, Scholarships, Degree Validity & Placement Support',
+      "FAQ's: (Q: / Ans:)"
+    ]
+  };
+}
+
 export async function generateAiPostOptimization({
   item,
   gscQueries = [],
@@ -233,9 +274,13 @@ export async function generateAiPostOptimization({
       const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
       const todayLabel = `${now.getUTCDate()} ${MONTH_LABELS[now.getUTCMonth()]} ${currentYear}`;
       const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
+      const bp = detectBlogBlueprint(item);
       const prompt = [
-        `You are an expert human SEO editor for dleducationconnect.in. Optimize this blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
+        `You are an expert human SEO editor for dleducationconnect.in. Optimize this ${bp.type} blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
         `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, content, summary.`,
+        `Detected Category: ${bp.type}`,
+        `Expected ${bp.type} Section Blueprint: ${bp.blueprint.join(' -> ')}`,
+        `Existing Headings in This Post (preserve and improve these, only add missing critical sections like Latest Updates ${currentYear} or FAQ's if absent): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
         `1. EXACT EDITORIAL FORMAT PRESERVATION: Keep the exact HTML formatting intact — including <p style="text-align: justify;">, <h3><strong><font color="#2563eb">... Latest Updates ${currentYear}:</font></strong></h3>, <a href="..." target="_blank" rel="noopener noreferrer">Source</a> links, all <h2>/<h3> sections, <table> course/fee tables, <ul>/<ol> lists, and FAQ's (Q: / Ans:). Do NOT strip inline styles, tables, Source links, or FAQs.`,
         `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, Latest Updates bullet, overview, and conclusion like a human editor, keeping facts and fee tables accurate.`,
