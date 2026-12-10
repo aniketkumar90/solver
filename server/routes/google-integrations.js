@@ -34,6 +34,12 @@ import {
 } from '../integrations/google/google-sync.js';
 
 function handleGoogleApiError(res, error, next) {
+  if (error?.name === 'CredentialVaultError') {
+    return res.status(401).json({
+      error: 'Google OAuth credential could not be decrypted. Please disconnect and reconnect Google Search Console.',
+      code: 'AUTHENTICATION_FAILED'
+    });
+  }
   if (error?.code === 'SCOPE_MISSING') {
     return res.status(403).json({
       error: `${error.message || 'Google API permission denied.'} Enable Google Search Console API, Google Analytics Admin API, and Google Analytics Data API in Google Cloud Console.`,
@@ -369,20 +375,52 @@ export function createGoogleIntegrationsRouter({
     }
   });
 
-  r.get('/websites/:websiteId/google/gsc/properties', authenticate, async (req, res, next) => {
+  async function withGoogleAccessToken(scope, req, fn) {
+    const httpClient = apiHttpClientFactory(req);
+    const access = await resolveActiveCredentialSecret({
+      owner: scope.website.owner,
+      websiteId: scope.website.websiteId,
+      environmentId: scope.environmentId,
+      integrationKey: 'google-oauth',
+      keyName: 'access_token'
+    });
+    if (!access?.value) {
+      return { notConnected: true };
+    }
     try {
-      const scope = await resolveWebsiteAndProdEnv(req, res);
-      if (!scope) return;
-      const access = await resolveActiveCredentialSecret({
+      return { data: await fn(access.value, httpClient) };
+    } catch (error) {
+      if (error?.code !== 'AUTHENTICATION_FAILED') throw error;
+      const refresh = await resolveActiveCredentialSecret({
         owner: scope.website.owner,
         websiteId: scope.website.websiteId,
         environmentId: scope.environmentId,
         integrationKey: 'google-oauth',
-        keyName: 'access_token'
+        keyName: 'refresh_token'
+      }).catch(() => null);
+      if (!refresh?.value || !getGoogleOAuthConfig().configured) throw error;
+      const refreshed = await refreshGoogleToken({ refreshToken: refresh.value, httpClient });
+      await updateWebsiteCredential({
+        owner: scope.website.owner,
+        websiteId: scope.website.websiteId,
+        environmentId: scope.environmentId,
+        credentialId: access.credentialId,
+        value: refreshed.access_token,
+        actor: req.user._id
       });
-      if (!access?.value) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
-      const properties = await fetchGscProperties({ accessToken: access.value, httpClient: apiHttpClientFactory(req) });
-      res.json({ properties });
+      return { data: await fn(refreshed.access_token, httpClient) };
+    }
+  }
+
+  r.get('/websites/:websiteId/google/gsc/properties', authenticate, async (req, res, next) => {
+    try {
+      const scope = await resolveWebsiteAndProdEnv(req, res);
+      if (!scope) return;
+      const out = await withGoogleAccessToken(scope, req, (accessToken, httpClient) =>
+        fetchGscProperties({ accessToken, httpClient })
+      );
+      if (out.notConnected) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
+      res.json({ properties: out.data });
     } catch (error) {
       handleGoogleApiError(res, error, next);
     }
@@ -397,21 +435,17 @@ export function createGoogleIntegrationsRouter({
         startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
       }).strict().parse(req.body);
-      const access = await resolveActiveCredentialSecret({
-        owner: scope.website.owner,
-        websiteId: scope.website.websiteId,
-        environmentId: scope.environmentId,
-        integrationKey: 'google-oauth',
-        keyName: 'access_token'
-      });
-      if (!access?.value) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
-      const result = await syncGscSearchAnalytics({
-        owner: scope.website.owner,
-        websiteId: scope.website.websiteId,
-        ...input,
-        accessToken: access.value,
-        httpClient: apiHttpClientFactory(req)
-      });
+      const out = await withGoogleAccessToken(scope, req, (accessToken, httpClient) =>
+        syncGscSearchAnalytics({
+          owner: scope.website.owner,
+          websiteId: scope.website.websiteId,
+          ...input,
+          accessToken,
+          httpClient
+        })
+      );
+      if (out.notConnected) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
+      const result = out.data;
       await SystemLog.create({
         actor: req.user._id,
         action: 'google_gsc.synced',
@@ -429,16 +463,11 @@ export function createGoogleIntegrationsRouter({
     try {
       const scope = await resolveWebsiteAndProdEnv(req, res);
       if (!scope) return;
-      const access = await resolveActiveCredentialSecret({
-        owner: scope.website.owner,
-        websiteId: scope.website.websiteId,
-        environmentId: scope.environmentId,
-        integrationKey: 'google-oauth',
-        keyName: 'access_token'
-      });
-      if (!access?.value) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
-      const properties = await fetchGa4Properties({ accessToken: access.value, httpClient: apiHttpClientFactory(req) });
-      res.json({ properties });
+      const out = await withGoogleAccessToken(scope, req, (accessToken, httpClient) =>
+        fetchGa4Properties({ accessToken, httpClient })
+      );
+      if (out.notConnected) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
+      res.json({ properties: out.data });
     } catch (error) {
       handleGoogleApiError(res, error, next);
     }
@@ -453,21 +482,17 @@ export function createGoogleIntegrationsRouter({
         startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
       }).strict().parse(req.body);
-      const access = await resolveActiveCredentialSecret({
-        owner: scope.website.owner,
-        websiteId: scope.website.websiteId,
-        environmentId: scope.environmentId,
-        integrationKey: 'google-oauth',
-        keyName: 'access_token'
-      });
-      if (!access?.value) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
-      const result = await syncGa4OrganicReport({
-        owner: scope.website.owner,
-        websiteId: scope.website.websiteId,
-        ...input,
-        accessToken: access.value,
-        httpClient: apiHttpClientFactory(req)
-      });
+      const out = await withGoogleAccessToken(scope, req, (accessToken, httpClient) =>
+        syncGa4OrganicReport({
+          owner: scope.website.owner,
+          websiteId: scope.website.websiteId,
+          ...input,
+          accessToken,
+          httpClient
+        })
+      );
+      if (out.notConnected) return res.status(409).json({ error: 'Google OAuth connection is not active.', code: 'GOOGLE_NOT_CONNECTED' });
+      const result = out.data;
       await SystemLog.create({
         actor: req.user._id,
         action: 'google_ga4.synced',
