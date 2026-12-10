@@ -290,6 +290,10 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .gsc-sync-bar label{flex:0 1 160px}
 .gsc-sync-bar button{height:38px;white-space:nowrap}
 .gsc-prop-chips,.gsc-range-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.gsc-date-filter-row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #e2e8f0}
+.gsc-date-inputs{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.gsc-date-inputs label{display:grid;gap:4px;font-size:12px;font-weight:600;color:#334155}
+.gsc-date-inputs input{padding:7px 10px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff}
 @media(max-width:960px){.gsc-sync-bar{grid-template-columns:1fr}}
 @media(max-width:960px){.post-editor-grid,.post-editor-meta-row,.post-find-replace,.before-after-meta,.before-after-content-grid{grid-template-columns:1fr}}
 @media(max-width:960px){.website-workspace-shell{grid-template-columns:1fr}.website-subnav{position:sticky;top:58px;z-index:9;height:auto;flex-direction:row;overflow-x:auto;gap:6px;padding:8px 12px;border-right:0;border-bottom:1px solid #e6eaf2}.website-subnav-head{display:none}.website-subnav-item{width:auto;white-space:nowrap;flex:none}.website-subnav-body{padding:16px 14px 36px}}

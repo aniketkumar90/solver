@@ -542,16 +542,19 @@ export function SearchConsolePage() {
         {!readOnly && gStatus?.connected && (
           <form className="gsc-sync-bar" onSubmit={syncGsc}>
             <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
-            <label>Start date<input type="date" required value={startDate} onChange={e => { setGscPage(1); setStartDate(e.target.value); }} /></label>
-            <label>End date<input type="date" required value={endDate} onChange={e => { setGscPage(1); setEndDate(e.target.value); }} /></label>
             <button className="btn btn-dark" disabled={busy}>Sync Search Analytics</button>
           </form>
         )}
-        <div className="gsc-range-pills">
-          <small style={{ color: '#64748b', fontWeight: 600 }}>Quick date filter:</small>
-          {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
-            <button key={d} type="button" disabled={busy} className={`btn btn-small ${activeRangeDays === d ? 'btn-dark' : 'btn-outline'}`} onClick={() => setQuickRange(d)}>{label}</button>
-          ))}
+        <div className="gsc-date-filter-row">
+          <div className="gsc-range-pills">
+            {[[1, 'Today / 24h'], [7, '7 days'], [28, '28 days'], [90, '3 months']].map(([d, label]) => (
+              <button key={d} type="button" disabled={busy} className={`btn btn-small ${activeRangeDays === d ? 'btn-dark' : 'btn-outline'}`} onClick={() => setQuickRange(d)}>{label}</button>
+            ))}
+          </div>
+          <div className="gsc-date-inputs">
+            <label>Start date<input type="date" value={startDate} onChange={e => { setGscPage(1); setStartDate(e.target.value); }} /></label>
+            <label>End date<input type="date" value={endDate} onChange={e => { setGscPage(1); setEndDate(e.target.value); }} /></label>
+          </div>
         </div>
       </div>
       <div className="stats-grid">
