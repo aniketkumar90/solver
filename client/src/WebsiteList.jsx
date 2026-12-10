@@ -4,7 +4,7 @@ import{Plus,Search}from'lucide-react';
 import{api}from'./api';
 import{createLatestRequestGuard}from'./website-module';
 
-function PageTitle({admin,title,body,action}){return <div className="page-title"><div><span className="eyebrow">{admin?'PLATFORM WEBSITES':'PROPERTY MANAGEMENT'}</span><h1>{title}</h1><p>{body}</p></div>{action}</div>}
+function PageTitle({action}){return action?<div className="page-actions-bar">{action}</div>:null}
 function Empty({title,body,action}){return <div className="empty-state"><h3>{title}</h3><p>{body}</p>{action}</div>}
 
 export default function WebsiteList({admin=false}){

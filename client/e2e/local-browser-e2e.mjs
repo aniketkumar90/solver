@@ -114,7 +114,11 @@ async function main() {
       ['/app/profile', 'Profile & Security']
     ]) {
       await page.goto(`${baseUrl}${routePath}`);
-      await page.getByRole('heading', { name: heading, exact: true }).waitFor({ timeout: 5000 });
+      if (routePath === '/app/notifications') {
+        await page.locator('.crumb').getByText(heading).waitFor({ timeout: 5000 });
+      } else {
+        await page.getByRole('heading', { name: heading, exact: true }).waitFor({ timeout: 5000 });
+      }
     }
 
     // 3. Verify Viewer hides mutation controls
