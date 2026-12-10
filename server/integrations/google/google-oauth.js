@@ -63,7 +63,8 @@ export async function exchangeGoogleCode({ code, codeVerifier, redirectUri, http
     readOnly: false
   });
   if (res.status < 200 || res.status >= 300 || !res.json?.access_token) {
-    const err = new Error('Google OAuth token exchange failed.');
+    const detail = [res.json?.error, res.json?.error_description].filter(Boolean).join(': ');
+    const err = new Error(detail ? `Google OAuth token exchange failed (${detail}).` : 'Google OAuth token exchange failed.');
     err.code = 'GOOGLE_OAUTH_EXCHANGE_FAILED';
     throw err;
   }

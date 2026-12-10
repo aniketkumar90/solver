@@ -30,6 +30,53 @@ export default function WebsiteConnections({websiteId,readOnly=false}){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [generatedToken,setGeneratedToken]=useState('');
+  const [copiedCode,setCopiedCode]=useState(false);
+
+  const CONNECTOR_SNIPPET = `// Express / Node.js SOLVER Connector (mount at app.use('/solver-connector/v1', solverRouter))
+import express from 'express';
+const router = express.Router();
+
+router.use((req, res, next) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  if (!process.env.SOLVER_CONNECTOR_TOKEN || token !== process.env.SOLVER_CONNECTOR_TOKEN) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  next();
+});
+
+router.get('/identity', (req, res) => res.json({ siteName: 'My Website', siteId: 'site-1', version: '1.0' }));
+router.get('/pages', async (req, res) => {
+  // Return your blog posts/pages from MongoDB: { items: [{ id, title, slug, status, updatedAt }] }
+  res.json({ items: [] });
+});
+router.get('/pages/:id', async (req, res) => res.json({ item: { id: req.params.id, title: '', slug: '', status: 'published' } }));
+router.post('/pages', async (req, res) => res.status(201).json({ item: { id: Date.now().toString(), ...req.body, updatedAt: new Date().toISOString() } }));
+router.patch('/pages/:id', async (req, res) => res.json({ item: { id: req.params.id, ...req.body, updatedAt: new Date().toISOString() } }));
+router.get('/seo', async (req, res) => res.json({ ok: true, count: 0 }));
+
+export default router;`;
+
+  async function generateAndSaveConnectorToken(){
+    if(!environmentId)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const bytes=new Uint8Array(24);
+      crypto.getRandomValues(bytes);
+      const token='slv_'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+      const keyName=(credentialKeyName||'primary').trim()||'primary';
+      await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials`,{
+        integrationKey:'solver_connector',
+        keyName,
+        credentialType:'bearer_token',
+        value:token
+      });
+      setGeneratedToken(token);
+      setNotice(`Token generated and encrypted in Credential Vault under key "${keyName}". Copy it once into your website's SOLVER_CONNECTOR_TOKEN env var.`);
+    }catch(e){
+      setError(e.response?.data?.error||'Unable to generate and save connector token.');
+    }finally{setBusy(false);}
+  }
 
   async function loadBase(){
     const [envRes,provRes]=await Promise.all([
@@ -164,6 +211,31 @@ export default function WebsiteConnections({websiteId,readOnly=false}){
           )}
           {provider==='custom_graphql'&&(
             <label>GraphQL endpoint path<input required value={graphqlEndpoint} onChange={e=>setGraphqlEndpoint(e.target.value)}/></label>
+          )}
+          {provider==='solver_connector'&&(
+            <div className="panel" style={{margin:'0.75rem 0',padding:'0.9rem',background:'#fffaf7',border:'1px solid #f4d8c8'}}>
+              <div className="panel-heading" style={{marginBottom:'0.5rem'}}>
+                <div>
+                  <strong style={{fontSize:'0.9rem'}}>Custom Website Connector Setup (Node / Express / Next.js)</strong>
+                  <p style={{margin:'0.2rem 0 0',fontSize:'0.82rem'}}>Generate a connector token (auto-saved to Credential Vault) and add these routes to your website backend.</p>
+                </div>
+                <div className="panel-actions">
+                  <button type="button" className="btn btn-small btn-dark" disabled={busy||!environmentId} onClick={generateAndSaveConnectorToken}>
+                    Generate &amp; Save Token
+                  </button>
+                  <button type="button" className="btn btn-small btn-outline" onClick={()=>{navigator.clipboard?.writeText(CONNECTOR_SNIPPET);setCopiedCode(true);setTimeout(()=>setCopiedCode(false),2000);}}>
+                    {copiedCode?'Copied Code!':'Copy Express Code'}
+                  </button>
+                </div>
+              </div>
+              {generatedToken&&(
+                <div style={{marginBottom:'0.6rem',padding:'0.55rem 0.75rem',background:'#fff',border:'1px dashed #f04f16',borderRadius:'8px',fontSize:'0.82rem'}}>
+                  <strong>SOLVER_CONNECTOR_TOKEN</strong> (copy now — stored encrypted in Vault):{' '}
+                  <code style={{userSelect:'all',wordBreak:'break-all'}}>{generatedToken}</code>
+                </div>
+              )}
+              <pre style={{margin:0,padding:'0.65rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'8px',fontSize:'0.74rem',overflowX:'auto',maxHeight:'200px'}}>{CONNECTOR_SNIPPET}</pre>
+            </div>
           )}
           <button className="btn btn-dark" disabled={busy||!environmentId}>{busy?'Saving…':'Add provider connection'}</button>
         </form>
