@@ -229,9 +229,12 @@ export default router;`;
                 </div>
               </div>
               {generatedToken&&(
-                <div style={{marginBottom:'0.6rem',padding:'0.55rem 0.75rem',background:'#fff',border:'1px dashed #f04f16',borderRadius:'8px',fontSize:'0.82rem'}}>
-                  <strong>SOLVER_CONNECTOR_TOKEN</strong> (copy now — stored encrypted in Vault):{' '}
-                  <code style={{userSelect:'all',wordBreak:'break-all'}}>{generatedToken}</code>
+                <div style={{marginBottom:'0.6rem',padding:'0.55rem 0.75rem',background:'#fff',border:'1px dashed #f04f16',borderRadius:'8px',fontSize:'0.82rem',display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
+                  <div>
+                    <strong>SOLVER_CONNECTOR_TOKEN</strong> (copy now — stored encrypted in Vault):{' '}
+                    <code style={{userSelect:'all',wordBreak:'break-all'}}>{generatedToken}</code>
+                  </div>
+                  <button type="button" className="btn btn-small btn-outline" onClick={e=>{const b=e.currentTarget;navigator.clipboard?.writeText(generatedToken);b.textContent='Copied!';setTimeout(()=>{b.textContent='Copy token';},1800);}}>Copy token</button>
                 </div>
               )}
               <pre style={{margin:0,padding:'0.65rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'8px',fontSize:'0.74rem',overflowX:'auto',maxHeight:'200px'}}>{CONNECTOR_SNIPPET}</pre>
