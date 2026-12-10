@@ -510,15 +510,21 @@ export function SearchConsolePage() {
             </div>
           )}
         </div>
-        {properties.length > 0 && (
-          <div className="gsc-prop-chips">
-            {properties.map(p => (
-              <button key={p.siteUrl} type="button" className={`btn btn-small ${propertyUrl === p.siteUrl ? 'btn-dark' : 'btn-outline'}`} onClick={() => { setGscPage(1); setPropertyUrl(p.siteUrl); }}>
-                {p.siteUrl}
-              </button>
-            ))}
-          </div>
-        )}
+        {(() => {
+          const curSite = websites.find(w => w.websiteId === websiteId);
+          const host = (() => { try { return new URL(curSite?.url || '').hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } })();
+          const matched = host ? properties.filter(p => String(p.siteUrl || '').toLowerCase().includes(host)) : properties;
+          const visibleProps = matched.length ? matched : properties;
+          return visibleProps.length > 0 && (
+            <div className="gsc-prop-chips">
+              {visibleProps.map(p => (
+                <button key={p.siteUrl} type="button" className={`btn btn-small ${propertyUrl === p.siteUrl ? 'btn-dark' : 'btn-outline'}`} onClick={() => { setGscPage(1); setPropertyUrl(p.siteUrl); }}>
+                  {p.siteUrl}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {!readOnly && gStatus?.connected && (
           <form className="gsc-sync-bar" onSubmit={syncGsc}>
             <label>Property URL<input required value={propertyUrl} onChange={e => { setGscPage(1); setPropertyUrl(e.target.value); }} placeholder="https://example.com/" /></label>
