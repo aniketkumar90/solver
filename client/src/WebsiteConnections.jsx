@@ -129,7 +129,7 @@ export default router;`;
       const token='slv_'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
       const keyName=(credentialKeyName||'primary').trim()||'primary';
       const existingRes=await api.get(`/websites/${websiteId}/environments/${environmentId}/credentials`).catch(()=>({data:{items:[]}}));
-      const existing=(existingRes.data?.items||[]).find(c=>c.integrationKey==='solver_connector'&&c.keyName===keyName&&c.status==='active');
+      const existing=(existingRes.data?.items||[]).find(c=>c.integrationKey==='solver-connector'&&c.keyName===keyName&&c.status==='active');
       if(existing){
         await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials/${existing.credentialId}/rotate`,{
           value:token,
@@ -137,7 +137,7 @@ export default router;`;
         });
       }else{
         await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials`,{
-          integrationKey:'solver_connector',
+          integrationKey:'solver-connector',
           keyName,
           credentialType:'api_token',
           value:token
@@ -179,10 +179,19 @@ export default router;`;
     e.preventDefault();
     setBusy(true);setError('');setNotice('');
     try{
+      let solverPrefix='';
+      if(provider==='solver_connector'){
+        try{
+          const p=new URL(baseUrl).pathname.replace(/\/+$/,'');
+          if(p&&p!=='/')solverPrefix=p;
+        }catch{}
+      }
       const config=provider==='custom_graphql'
         ?{graphqlEndpoint,graphqlOperations:{identity:'query SolverIdentity { __typename }'}}
         :provider==='custom_rest'
         ?{endpoints:{identity:identityPath,pages:pagesPath,seo:seoPath}}
+        :provider==='solver_connector'&&solverPrefix
+        ?{identityPath:`${solverPrefix}/solver-connector/v1/identity`,pagesPath:`${solverPrefix}/solver-connector/v1/pages`,seoPath:`${solverPrefix}/solver-connector/v1/seo`}
         :{};
       await api.post(`/websites/${websiteId}/environments/${environmentId}/connections`,{
         provider,
