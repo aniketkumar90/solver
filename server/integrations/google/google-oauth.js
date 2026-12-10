@@ -1,7 +1,7 @@
 import { SafeApiHttpClient } from '../website-connectors/security/safe-api-http.js';
 
 export const GOOGLE_SCOPES = [
-  'https://www.googleapis.com/auth/webmasters.readonly',
+  'https://www.googleapis.com/auth/webmasters',
   'https://www.googleapis.com/auth/analytics.readonly'
 ];
 

@@ -16,6 +16,7 @@ import {
 } from '../models/index.js';
 import { buildDeterministicSeoFix } from '../seo/optimizer.js';
 import { generateAiPostOptimization } from '../seo/ai-writer.js';
+import { requestCrawlAfterPublish } from '../integrations/google/google-indexing.js';
 import { allowRoles, authenticate } from '../middleware/auth.js';
 import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { ConnectorManager } from '../integrations/website-connectors/connector-manager/index.js';
@@ -682,6 +683,20 @@ export function createContentProposalsRouter({
             remoteId
           })
         : { verified: true };
+
+      if (proposal.action === 'publish' || proposal.action === 'update_seo_meta') {
+        const cleanSlug = String(proposal.proposedFields?.slug || '').replace(/^\/?blog\/?/i, '');
+        const publishedUrl = cleanSlug && scope.website?.url
+          ? `${String(scope.website.url).replace(/\/+$/, '')}/blog/${cleanSlug}`
+          : '';
+        await requestCrawlAfterPublish({
+          owner: scope.website.owner,
+          websiteId: scope.website.websiteId,
+          websiteUrl: scope.website.url,
+          publishedUrl,
+          httpClient
+        });
+      }
 
       const backupRef = `BKP-${randomUUID()}`;
       const snapshotPayload = proposal.beforeSnapshot || {};

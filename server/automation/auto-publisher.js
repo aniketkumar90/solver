@@ -10,6 +10,7 @@ import { ConnectorManager } from '../integrations/website-connectors/connector-m
 import { resolveActiveCredentialSecret } from '../integrations/website-connectors/credential-service.js';
 import { SafeApiHttpClient } from '../integrations/website-connectors/security/safe-api-http.js';
 import { generateAiPostOptimization } from '../seo/ai-writer.js';
+import { requestCrawlAfterPublish } from '../integrations/google/google-indexing.js';
 
 const connectorManager = new ConnectorManager();
 
@@ -195,6 +196,17 @@ export async function runAutoPublishForWebsite({
           startedAt: new Date(),
           completedAt: new Date()
         });
+        const cleanSlug = String(aiResult.proposedFields.slug || item.slug || '').replace(/^\/?blog\/?/i, '');
+        const publishedUrl = cleanSlug && integration.baseUrl
+          ? `${String(integration.baseUrl).replace(/\/+$/, '')}/blog/${cleanSlug}`
+          : '';
+        const crawlStatus = await requestCrawlAfterPublish({
+          owner,
+          websiteId,
+          websiteUrl: integration.baseUrl,
+          publishedUrl,
+          httpClient
+        });
         await SystemLog.create({
           actor: owner,
           action: 'content.auto_published',
@@ -204,7 +216,8 @@ export async function runAutoPublishForWebsite({
             websiteId,
             kind,
             title: aiResult.proposedFields.title,
-            aiProvider: aiResult.aiProvider
+            aiProvider: aiResult.aiProvider,
+            crawlStatus
           }
         });
         if (kind === 'draft_publish') publishedDraftCount++;
@@ -215,6 +228,7 @@ export async function runAutoPublishForWebsite({
           slug: item.slug,
           kind,
           aiProvider: aiResult.aiProvider,
+          crawlStatus,
           status: 'applied'
         };
       } catch (err) {
