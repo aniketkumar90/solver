@@ -94,11 +94,50 @@ export function auditRemotePost(item = {}) {
   };
 }
 
+const MONTHS = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december'
+];
+const MONTH_LABELS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+export function refreshOutdatedContentDates(text = '', now = new Date()) {
+  const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+  const currentYear = now.getUTCFullYear();
+  const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
+  const futureShort = `${String(future.getUTCDate()).padStart(2, '0')}/${String(future.getUTCMonth() + 1).padStart(2, '0')}/${future.getUTCFullYear()}`;
+
+  let out = String(text || '');
+  // Replace "15 November 2026" / "15 Nov, 2025" style dates that are in the past relative to `now`
+  out = out.replace(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec),?\s+(20\d{2})\b/gi, (full, dStr, mStr, yStr) => {
+    const mNorm = mStr.toLowerCase().slice(0, 3);
+    const mIdx = MONTHS.findIndex(m => m.startsWith(mNorm === 'sep' ? 'sep' : mNorm));
+    if (mIdx < 0) return full;
+    const parsed = new Date(Date.UTC(Number(yStr), mIdx, Number(dStr)));
+    if (Number.isNaN(parsed.getTime())) return full;
+    return parsed.getTime() < now.getTime() ? futureLabel : full;
+  });
+  // Replace DD/MM/YYYY or DD-MM-YYYY past dates
+  out = out.replace(/\b(\d{1,2})([/-])(\d{1,2})\2(20\d{2})\b/g, (full, dStr, sep, mStr, yStr) => {
+    const d = Number(dStr), m = Number(mStr), y = Number(yStr);
+    if (m < 1 || m > 12 || d < 1 || d > 31) return full;
+    const parsed = new Date(Date.UTC(y, m - 1, d));
+    if (parsed.getTime() < now.getTime()) {
+      return sep === '-' ? futureShort.replace(/\//g, '-') : futureShort;
+    }
+    return full;
+  });
+  // Replace remaining older years 2022-2025
+  out = out.replace(/\b(2022|2023|2024|2025)\b/g, String(currentYear));
+  return out;
+}
+
 function deterministicOptimizePost(item, gscQueries = []) {
-  const currentYear = String(new Date().getUTCFullYear());
-  const clean = s => String(s || '')
-    .replace(/&#038;/g, '&')
-    .replace(/\b(2022|2023|2024|2025)\b/g, currentYear)
+  const now = new Date();
+  const currentYear = String(now.getUTCFullYear());
+  const clean = s => refreshOutdatedContentDates(String(s || '').replace(/&#038;/g, '&'), now)
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -120,8 +159,7 @@ function deterministicOptimizePost(item, gscQueries = []) {
     metaDescription = `${metaDescription.slice(0, 155).replace(/\s+\S*$/, '').trim()}...`;
   }
 
-  let content = String(item.content || '')
-    .replace(/\b(2022|2023|2024|2025)\b/g, currentYear);
+  let content = refreshOutdatedContentDates(String(item.content || ''), now);
   if (gscQueries.length && !content.toLowerCase().includes('frequently searched')) {
     const kwList = gscQueries.slice(0, 5).map(q => `<li>${q}</li>`).join('');
     content = `${content}\n<h2>${currentYear} Key Search Highlights</h2>\n<ul>${kwList}</ul>`;
@@ -156,20 +194,24 @@ export async function generateAiPostOptimization({
 
   if (cfg.configured) {
     try {
+      const now = new Date();
+      const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+      const todayLabel = `${now.getUTCDate()} ${MONTH_LABELS[now.getUTCMonth()]} ${currentYear}`;
+      const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
       const prompt = [
-        `You are an expert SEO editor. Optimize this blog post for ${currentYear} search freshness.`,
+        `You are an expert SEO editor. Optimize this blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
         `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, content, summary.`,
-        `Rules:`,
-        `- title & metaTitle: <= 62 chars, clean text (no HTML entities like &#038;), include ${currentYear} if relevant.`,
-        `- metaDescription: 135-155 chars, compelling CTR.`,
-        `- Update any outdated years (2022/2023/2024/2025) to ${currentYear}.`,
-        `- Naturally weave these top Google Search Console queries if relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
-        `- Keep HTML clean with <h2>/<h3>/<p>/<ul> tags and preserve factual accuracy.`,
+        `Strict Rules:`,
+        `1. PRESERVE FORMATTING: Keep the exact existing HTML layout, headings (<h2>, <h3>), tables (<table>), lists (<ul>, <ol>), and sections intact. Do NOT strip tables or break structure.`,
+        `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, key highlights, and conclusion for higher clarity and ranking, while keeping all facts accurate.`,
+        `3. FUTURE DEADLINE DATES: Any past admission/application/last date earlier than ${todayLabel} inside the content MUST be updated forward by 10-15 days (around ${futureLabel}), and replace older years (2022-2025) with ${currentYear}.`,
+        `4. SEO META: title & metaTitle <= 62 chars (no HTML entities like &#038;); metaDescription 138-155 chars with high CTR.`,
+        `5. KEYWORDS: Naturally weave these Google Search Console queries where relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
         `Current Focus Keyword: ${item.focusKeyword || ''}`,
-        `Current Content (truncated to 7000 chars): ${String(item.content || '').slice(0, 7000)}`
+        `Current Content: ${String(item.content || '').slice(0, 14000)}`
       ].join('\n');
 
       const res = await httpClient.request({
@@ -198,11 +240,11 @@ export async function generateAiPostOptimization({
         const parsed = JSON.parse(jsonMatch[0]);
         if (parsed.title && parsed.content) {
           optimized = {
-            title: String(parsed.title).trim(),
-            metaTitle: String(parsed.metaTitle || parsed.title).trim(),
-            metaDescription: String(parsed.metaDescription || '').trim(),
+            title: refreshOutdatedContentDates(String(parsed.title).trim(), now),
+            metaTitle: refreshOutdatedContentDates(String(parsed.metaTitle || parsed.title).trim(), now),
+            metaDescription: refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now),
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: String(parsed.content).trim(),
+            content: refreshOutdatedContentDates(String(parsed.content).trim(), now),
             summary: String(parsed.summary || `Optimized with ${cfg.provider}`).trim()
           };
           usedAi = true;
