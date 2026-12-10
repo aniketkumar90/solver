@@ -16,6 +16,13 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
   const [notice, setNotice] = useState('');
   const [runResult, setRunResult] = useState(null);
 
+  const timeValue = `${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
+  function onTimeChange(val) {
+    const [hh, mm] = String(val || '09:00').split(':');
+    setScheduleHour(Math.max(0, Math.min(23, Number(hh) || 0)));
+    setScheduleMinute(Math.max(0, Math.min(59, Number(mm) || 0)));
+  }
+
   async function load() {
     try {
       const r = await api.get(`/websites/${websiteId}/automation-jobs`);
@@ -147,36 +154,12 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
 
           <div className="post-editor-meta-row">
             <label>
-              Daily Run Hour (0–23)
+              Daily Start Time
               <input
-                type="number"
-                min="0"
-                max="23"
+                type="time"
                 disabled={readOnly}
-                value={scheduleHour}
-                onChange={e => setScheduleHour(e.target.value)}
-              />
-            </label>
-            <label>
-              Daily Run Minute (0–59)
-              <input
-                type="number"
-                min="0"
-                max="59"
-                disabled={readOnly}
-                value={scheduleMinute}
-                onChange={e => setScheduleMinute(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="post-editor-meta-row">
-            <label>
-              Timezone
-              <input
-                disabled={readOnly}
-                value={timezone}
-                onChange={e => setTimezone(e.target.value)}
+                value={timeValue}
+                onChange={e => onTimeChange(e.target.value)}
               />
             </label>
             <label>
@@ -196,13 +179,20 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
 
           <div className="post-editor-meta-row">
             <label>
+              Timezone
+              <input
+                disabled={readOnly}
+                value={timezone}
+                onChange={e => setTimezone(e.target.value)}
+              />
+            </label>
+            <label>
               Automation Status
               <select disabled={readOnly} value={enabled ? 'active' : 'paused'} onChange={e => setEnabled(e.target.value === 'active')}>
                 <option value="active">Active (Auto-run daily)</option>
                 <option value="paused">Paused</option>
               </select>
             </label>
-            <div />
           </div>
 
           {!readOnly && (

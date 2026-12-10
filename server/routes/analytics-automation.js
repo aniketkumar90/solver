@@ -324,12 +324,23 @@ router.patch('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeR
     const website = await resolveWebsite(req, res);
     if (!website) return;
     const input = jobUpdateSchema.parse(req.body);
+    const existing = await AutomationJob.findOne({ _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId }).lean();
+    if (!existing) return res.status(404).json({ error: 'Automation job not found.' });
     const updates = { ...input };
     if (input.timezone) updates.timezone = validateTimezone(input.timezone);
     if (input.status === 'paused') updates.pausedAt = new Date();
-    if (input.status === 'scheduled') {
-      updates.pausedAt = null;
-      if (input.frequency !== 'manual') updates.nextExecution = computeNextExecution(input.frequency || 'daily', updates.timezone || 'UTC');
+    if (input.status === 'scheduled' || input.scheduleHour !== undefined || input.scheduleMinute !== undefined || input.timezone !== undefined) {
+      if (input.status === 'scheduled') updates.pausedAt = null;
+      const effFreq = input.frequency || existing.frequency || 'daily';
+      const effTz = updates.timezone || existing.timezone || 'UTC';
+      const effStatus = updates.status || existing.status;
+      if (effFreq !== 'manual' && effStatus === 'scheduled') {
+        updates.nextExecution = computeNextExecution(effFreq, effTz, new Date(), {
+          hour: input.scheduleHour ?? existing.scheduleHour ?? 9,
+          minute: input.scheduleMinute ?? existing.scheduleMinute ?? 0,
+          weekday: input.scheduleWeekday ?? existing.scheduleWeekday
+        });
+      }
     }
     const updated = await AutomationJob.findOneAndUpdate(
       { _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId },
