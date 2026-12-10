@@ -175,6 +175,44 @@ function deterministicOptimizePost(item, gscQueries = []) {
   };
 }
 
+async function fetchOfficialUniversityDates(content = '', httpClient, now = new Date()) {
+  try {
+    const urls = [...String(content || '').matchAll(/https:\/\/([a-z0-9.-]+\.(?:ac\.in|edu\.in|edu|ernet\.in))(\/[^"'\s<>)]*)?/gi)];
+    if (!urls.length) return [];
+    const target = new URL(urls[0][0]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await httpClient.request({
+        baseUrl: `${target.protocol}//${target.host}`,
+        path: `${target.pathname || '/'}${target.search || ''}`,
+        allowedPathPrefixes: ['/'],
+        method: 'GET',
+        readOnly: true,
+        signal: controller.signal
+      });
+      const text = String(res.text || res.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      const found = [];
+      const matches = text.matchAll(/\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec),?\s+(20\d{2})\b/gi);
+      for (const m of matches) {
+        const mNorm = m[2].toLowerCase().slice(0, 3);
+        const mIdx = MONTHS.findIndex(x => x.startsWith(mNorm));
+        if (mIdx < 0) continue;
+        const parsed = new Date(Date.UTC(Number(m[3]), mIdx, Number(m[1])));
+        if (!Number.isNaN(parsed.getTime()) && parsed.getTime() >= now.getTime()) {
+          found.push(m[0]);
+          if (found.length >= 5) break;
+        }
+      }
+      return [...new Set(found)];
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return [];
+  }
+}
+
 export async function generateAiPostOptimization({
   item,
   gscQueries = [],
@@ -182,10 +220,12 @@ export async function generateAiPostOptimization({
   httpClient = new SafeApiHttpClient(),
   env = process.env
 }) {
+  const now = new Date();
   const audit = auditRemotePost(item);
   const cfg = getAiWriterConfig(env);
-  const currentYear = String(new Date().getUTCFullYear());
-  const todayIso = new Date().toISOString();
+  const currentYear = String(now.getUTCFullYear());
+  const todayIso = now.toISOString();
+  const officialDates = await fetchOfficialUniversityDates(item.content || '', httpClient, now);
 
   let optimized = null;
   let usedAi = false;
@@ -194,17 +234,16 @@ export async function generateAiPostOptimization({
 
   if (cfg.configured) {
     try {
-      const now = new Date();
       const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
       const todayLabel = `${now.getUTCDate()} ${MONTH_LABELS[now.getUTCMonth()]} ${currentYear}`;
       const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
       const prompt = [
-        `You are an expert SEO editor. Optimize this blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
+        `You are an expert human SEO editor. Optimize this blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
         `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, content, summary.`,
         `Strict Rules:`,
         `1. PRESERVE FORMATTING: Keep the exact existing HTML layout, headings (<h2>, <h3>), tables (<table>), lists (<ul>, <ol>), and sections intact. Do NOT strip tables or break structure.`,
-        `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, key highlights, and conclusion for higher clarity and ranking, while keeping all facts accurate.`,
-        `3. FUTURE DEADLINE DATES: Any past admission/application/last date earlier than ${todayLabel} inside the content MUST be updated forward by 10-15 days (around ${futureLabel}), and replace older years (2022-2025) with ${currentYear}.`,
+        `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, key highlights, and conclusion like a careful human editor, keeping facts accurate.`,
+        `3. REAL OFFICIAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official university site shows these upcoming dates: ${officialDates.join(', ')} — use the real official date if it fits this admission cycle.` : 'If the article already has a valid upcoming date (>= ' + todayLabel + '), keep that real date.'} Only if a date in the content is in the past (earlier than ${todayLabel}) or missing, update it forward by 10-15 days (around ${futureLabel}), and update older years (2022-2025) to ${currentYear}.`,
         `4. SEO META: title & metaTitle <= 62 chars (no HTML entities like &#038;); metaDescription 138-155 chars with high CTR.`,
         `5. KEYWORDS: Naturally weave these Google Search Console queries where relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
         `Current Title: ${item.title || ''}`,
