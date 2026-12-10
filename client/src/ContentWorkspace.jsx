@@ -6,6 +6,10 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [selectedId,setSelectedId]=useState('');
   const [contentType,setContentType]=useState('posts');
   const [items,setItems]=useState([]);
+  const [searchQuery,setSearchQuery]=useState('');
+  const [statusFilter,setStatusFilter]=useState('all');
+  const [categoryFilter,setCategoryFilter]=useState('');
+  const [page,setPage]=useState(1);
   const [proposals,setProposals]=useState([]);
   const [history,setHistory]=useState([]);
   const [action,setAction]=useState('update_draft');
@@ -44,18 +48,46 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   },[websiteId]);
 
   useEffect(()=>{
-    if(selected)loadWorkspace(selected).catch(e=>setError(e.response?.data?.error||'Unable to load content workspace.'));
+    if(selected){
+      loadWorkspace(selected).catch(e=>setError(e.response?.data?.error||'Unable to load content workspace.'));
+      if(selected.status==='connected'||selected.status==='partial'){
+        loadRemoteContent(selected).catch(()=>{});
+      }
+    }
   },[selectedId]);
 
-  async function loadRemoteContent(){
+  async function loadRemoteContent(conn=selected){
+    const target=(conn&&conn.integrationId)?conn:selected;
+    if(!target)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const base=`/websites/${websiteId}/environments/${target.environmentId}/connections/${target.integrationId}`;
+      const r=await api.get(`${base}/content?contentType=${encodeURIComponent(contentType)}`);
+      setItems(r.data.items||[]);
+      setPage(1);
+    }catch(e){
+      setError(e.response?.data?.error||'Unable to load remote content.');
+    }finally{setBusy(false);}
+  }
+
+  async function quickActionProposal(item, nextAction){
     if(!selected)return;
+    if(nextAction==='edit'){
+      setAction(item.status==='published'?'update_seo_meta':'update_draft');
+      setRemoteId(item.remoteId);
+      setTitle(item.title||'');
+      setNotice(`Selected "${item.title}" for editing below.`);
+      return;
+    }
     setBusy(true);setError('');setNotice('');
     try{
       const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
-      const r=await api.get(`${base}/content?contentType=${encodeURIComponent(contentType)}`);
-      setItems(r.data.items||[]);
+      const proposedFields=nextAction==='publish'?{status:'Published'}:{};
+      await api.post(`${base}/proposals`,{remoteContentType:contentType,remoteId:item.remoteId,action:nextAction,proposedFields});
+      setNotice(`Proposal (${nextAction}) created for "${item.title}". Approve & Apply below.`);
+      await loadWorkspace(selected);
     }catch(e){
-      setError(e.response?.data?.error||'Unable to load remote content.');
+      setError(e.response?.data?.error||'Could not create quick proposal.');
     }finally{setBusy(false);}
   }
 
@@ -174,23 +206,81 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
             </label>
             <button className="btn btn-outline" disabled={busy||!selected} onClick={loadRemoteContent}>Load authorized content</button>
           </div>
-          {items.length>0&&(
-            <div className="table-scroll">
-              <table>
-                <thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Revision</th></tr></thead>
-                <tbody>
-                  {items.map(it=>(
-                    <tr key={it.remoteId}>
-                      <td>{it.remoteId}</td>
-                      <td>{it.title}</td>
-                      <td>{it.status}</td>
-                      <td>{it.revision||'—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {items.length>0&&(()=>{
+            const publishedCount=items.filter(x=>String(x.status).toLowerCase()==='published').length;
+            const draftCount=items.filter(x=>String(x.status).toLowerCase()==='draft').length;
+            const categories=[...new Set(items.map(x=>x.category).filter(Boolean))];
+            const q=searchQuery.trim().toLowerCase();
+            const filtered=items.filter(it=>{
+              if(statusFilter!=='all'&&String(it.status).toLowerCase()!==statusFilter)return false;
+              if(categoryFilter&&it.category!==categoryFilter)return false;
+              if(!q)return true;
+              return `${it.title} ${it.slug} ${it.focusKeyword} ${it.category}`.toLowerCase().includes(q);
+            });
+            const pageSize=20;
+            const totalPages=Math.max(1,Math.ceil(filtered.length/pageSize));
+            const curPage=Math.min(page,totalPages);
+            const pageItems=filtered.slice((curPage-1)*pageSize,curPage*pageSize);
+            return (
+              <div className="content-posts-wrap">
+                <div className="content-posts-toolbar">
+                  <input className="content-search-input" placeholder="Search articles by title, keyword, slug, category..." value={searchQuery} onChange={e=>{setSearchQuery(e.target.value);setPage(1);}} />
+                  <select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1);}}>
+                    <option value="">All Categories ({categories.length})</option>
+                    {categories.map(cat=><option key={cat} value={cat}>{cat}</option>)}
+                  </select>
+                  <div className="content-status-pills">
+                    <button type="button" className={`btn btn-small ${statusFilter==='all'?'btn-dark':'btn-outline'}`} onClick={()=>{setStatusFilter('all');setPage(1);}}>All ({items.length})</button>
+                    <button type="button" className={`btn btn-small ${statusFilter==='published'?'btn-dark':'btn-outline'}`} onClick={()=>{setStatusFilter('published');setPage(1);}}>Published ({publishedCount})</button>
+                    <button type="button" className={`btn btn-small ${statusFilter==='draft'?'btn-dark':'btn-outline'}`} onClick={()=>{setStatusFilter('draft');setPage(1);}}>Draft ({draftCount})</button>
+                  </div>
+                </div>
+                <div className="table-scroll">
+                  <table>
+                    <thead><tr><th>Title &amp; SEO Details</th><th>Category</th><th>Status</th><th>Views</th><th>Date</th><th>Actions</th></tr></thead>
+                    <tbody>
+                      {pageItems.map(it=>(
+                        <tr key={it.remoteId}>
+                          <td>
+                            <b>{it.title||it.remoteId}</b>
+                            <div className="content-post-tags">
+                              {it.focusKeyword&&<span className="kw-pill">{it.focusKeyword}</span>}
+                              {it.slug&&<span className="slug-pill">/{it.slug}</span>}
+                            </div>
+                          </td>
+                          <td>{it.category?<span className="cat-pill">{it.category}</span>:'—'}</td>
+                          <td><span className={`status ${String(it.status).toLowerCase()==='published'?'connected':'pending'}`}>{it.status}</span></td>
+                          <td>{Number(it.views||0)}</td>
+                          <td><small className="cell-sub">{it.publishDate?`Pub: ${new Date(it.publishDate).toLocaleDateString()}`:(it.revision?new Date(it.revision).toLocaleDateString():'—')}</small></td>
+                          <td>
+                            {!readOnly&&(
+                              <div className="panel-actions">
+                                {String(it.status).toLowerCase()==='draft'&&(
+                                  <button type="button" className="btn btn-small btn-dark" disabled={busy} onClick={()=>quickActionProposal(it,'publish')}>Publish</button>
+                                )}
+                                <button type="button" className="btn btn-small btn-outline" disabled={busy} onClick={()=>quickActionProposal(it,'edit')}>Edit</button>
+                                <button type="button" className="btn btn-small btn-outline" disabled={busy} onClick={()=>quickActionProposal(it,'delete')}>Delete</button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {totalPages>1&&(
+                  <div className="website-pagination">
+                    <small>Showing {(curPage-1)*pageSize+1}–{Math.min(curPage*pageSize,filtered.length)} of {filtered.length}</small>
+                    <div>
+                      <button type="button" className="btn btn-small btn-outline" disabled={curPage<=1} onClick={()=>setPage(p=>Math.max(1,p-1))}>Prev</button>
+                      <span>Page {curPage} of {totalPages}</span>
+                      <button type="button" className="btn btn-small btn-outline" disabled={curPage>=totalPages} onClick={()=>setPage(p=>Math.min(totalPages,p+1))}>Next</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           {!readOnly&&selected&&(
             <form onSubmit={createProposal}>
               <h3>Create change proposal</h3>

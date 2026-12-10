@@ -126,12 +126,19 @@ export class SolverConnectorAdapter extends BaseProviderAdapter {
       throw err;
     }
     const items = Array.isArray(res.json?.items) ? res.json.items : (Array.isArray(res.json) ? res.json : []);
-    return items.slice(0, 50).map(item => ({
+    return items.slice(0, 500).map(item => ({
       remoteId: String(item.id || item.slug || ''),
       contentType,
       title: String(item.title || ''),
       slug: String(item.slug || ''),
       status: String(item.status || 'draft'),
+      category: String(item.category || ''),
+      focusKeyword: String(item.focusKeyword || ''),
+      metaTitle: String(item.metaTitle || ''),
+      metaDescription: String(item.metaDescription || ''),
+      publishDate: item.publishDate || null,
+      updatedDate: item.updatedDate || item.updatedAt || null,
+      views: Number(item.views || 0),
       revision: item.revision || item.updatedAt || null
     }));
   }

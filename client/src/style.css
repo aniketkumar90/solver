@@ -177,3 +177,12 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .connection-meta{margin:6px 0 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#64748b}
 .connection-err-tag{font-size:11px;font-weight:600;color:#b45309;background:#fef3c7;padding:2px 8px;border-radius:999px}
 .connection-card .table-scroll{margin-top:0}
+.content-posts-wrap{margin:14px 18px 18px;border:1px solid #e6eaf2;border-radius:12px;background:#fff;overflow:hidden}
+.content-posts-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid #f1f5f9;background:#fafbfd}
+.content-search-input{flex:1;min-width:220px;padding:8px 12px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff}
+.content-posts-toolbar select{padding:8px 10px;border:1px solid #d9deea;border-radius:9px;font-size:12.5px;background:#fff}
+.content-status-pills{display:flex;gap:6px;flex-wrap:wrap}
+.content-post-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.kw-pill{font-size:11px;background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:6px;font-weight:600}
+.slug-pill{font-size:11px;background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cat-pill{font-size:11px;background:#eff6ff;color:#1d4ed8;padding:3px 9px;border-radius:999px;font-weight:600;white-space:nowrap}
