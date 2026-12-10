@@ -244,6 +244,7 @@ export async function runAutoPublishForWebsite({
           slug: item.slug,
           kind,
           aiProvider: aiResult.aiProvider,
+          aiWarning: aiResult.aiWarning || null,
           crawlStatus,
           status: 'applied'
         };

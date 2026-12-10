@@ -241,7 +241,10 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
                       {it.slug && <small className="cell-sub">/{it.slug}</small>}
                     </td>
                     <td>{it.kind === 'draft_publish' ? 'Draft Published Live' : 'Published Post Refreshed'}</td>
-                    <td><span className="cat-pill">{it.aiProvider || '—'}</span></td>
+                    <td>
+                      <span className="cat-pill">{it.aiProvider || '—'}</span>
+                      {it.aiWarning && <small className="cell-sub">{it.aiWarning}</small>}
+                    </td>
                     <td>
                       <span className={`status ${it.status === 'applied' ? 'connected' : 'failed'}`}>
                         {it.status}

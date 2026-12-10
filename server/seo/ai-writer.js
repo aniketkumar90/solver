@@ -422,8 +422,8 @@ export async function generateAiPostOptimization({
         `Current Latest Updates HTML: ${(latestMatch?.[0] || '').slice(0, 800)}`
       ].join('\n');
 
-      const aiHttp = new SafeApiHttpClient({ timeoutMs: 20000 });
-      const callCompletion = (modelName) => aiHttp.request({
+      const aiHttp = new SafeApiHttpClient({ timeoutMs: 25000 });
+      const callCompletion = (modelName, useJsonMode = true) => aiHttp.request({
         baseUrl: cfg.baseUrl,
         path: cfg.path,
         allowedPathPrefixes: [cfg.path],
@@ -436,7 +436,7 @@ export async function generateAiPostOptimization({
           model: modelName,
           temperature: 0.65,
           max_tokens: 1800,
-          ...(cfg.provider === 'groq' || cfg.provider === 'openai' ? { response_format: { type: 'json_object' } } : {}),
+          ...(useJsonMode && (cfg.provider === 'groq' || cfg.provider === 'openai') ? { response_format: { type: 'json_object' } } : {}),
           messages: [
             { role: 'system', content: 'You output strict valid JSON only without markdown fences.' },
             { role: 'user', content: prompt }
@@ -445,8 +445,8 @@ export async function generateAiPostOptimization({
         readOnly: false
       });
 
-      let res = await callCompletion(cfg.model);
-      if ((res.status === 404 || res.status === 400) && cfg.provider === 'groq') {
+      let res = await callCompletion(cfg.model, true);
+      if ((res.status === 404 || res.status === 400 || res.status === 429 || res.status === 503) && cfg.provider === 'groq') {
         const modelsRes = await aiHttp.request({
           baseUrl: cfg.baseUrl,
           path: '/openai/v1/models',
@@ -459,17 +459,20 @@ export async function generateAiPostOptimization({
           .map(m => String(m?.id || ''))
           .filter(id => id && id !== cfg.model && !/whisper|guard|tts|safeguard|orpheus|playai/i.test(id));
         const preferredOrder = [
-          'openai/gpt-oss-120b',
-          'meta-llama/llama-4-maverick-17b-128e-instruct',
-          'meta-llama/llama-4-scout-17b-16e-instruct',
-          'qwen/qwen3-32b',
           'llama-3.1-8b-instant',
+          'meta-llama/llama-4-scout-17b-16e-instruct',
+          'meta-llama/llama-4-maverick-17b-128e-instruct',
+          'openai/gpt-oss-120b',
           'openai/gpt-oss-20b',
+          'qwen/qwen3-32b',
           'gemma2-9b-it'
         ];
         const fallbackModel = preferredOrder.find(p => available.includes(p)) || available[0];
         if (fallbackModel) {
-          res = await callCompletion(fallbackModel);
+          res = await callCompletion(fallbackModel, true);
+          if (res.status === 400) {
+            res = await callCompletion(fallbackModel, false);
+          }
         }
       }
 
@@ -477,7 +480,7 @@ export async function generateAiPostOptimization({
         const errMsg = res.json?.error?.message || String(res.body || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 180) || `HTTP ${res.status}`;
         throw new Error(`HTTP ${res.status}: ${errMsg}`);
       }
-      const rawText = res.json?.choices?.[0]?.message?.content || '';
+      const rawText = String(res.json?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
