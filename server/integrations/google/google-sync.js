@@ -108,7 +108,11 @@ export async function syncGscSearchAnalytics({ owner, websiteId, propertyUrl, st
       await GscMetric.insertMany(gscDocs);
     }
   }
-  if (kwDocs.length) await KeywordHistory.insertMany(kwDocs);
+  if (kwDocs.length) {
+    await KeywordHistory.insertMany(kwDocs, { ordered: false }).catch(err => {
+      if (err?.name !== 'MongoBulkWriteError' && err?.code !== 11000) throw err;
+    });
+  }
   return { syncedRows: gscDocs.length, syncedKeywords: kwDocs.length };
 }
 
