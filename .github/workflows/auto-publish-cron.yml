@@ -1,0 +1,24 @@
+name: SOLVER Auto-Publish & Automation Worker
+
+on:
+  schedule:
+    # Runs every 15 minutes to trigger due Auto-Publisher & automation jobs
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-automation-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check CRON_SECRET is configured
+        run: |
+          if [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "CRON_SECRET is not set in GitHub Actions Secrets."
+            exit 1
+          fi
+
+      - name: Trigger SOLVER Automation Worker
+        run: |
+          curl -fsS -m 55 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://solver-api-three.vercel.app/api/internal/automation/worker"
