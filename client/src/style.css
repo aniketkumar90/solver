@@ -283,9 +283,10 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .gsc-toolbar-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .gsc-toolbar-site{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
 .gsc-toolbar-site label,.gsc-sync-bar label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#334155}
-.gsc-toolbar-site select,.gsc-sync-bar input,.gsc-sync-inline input{padding:8px 11px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff}
-.gsc-toolbar-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.panel form.gsc-sync-inline,.gsc-sync-inline{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.gsc-toolbar-site select,.gsc-sync-bar input,.gsc-sync-inline input{padding:8px 11px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff;height:37px;margin:0}
+.gsc-toolbar-site label{margin:0}
+.gsc-toolbar-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;height:37px}
+.panel form.gsc-sync-inline,.gsc-sync-inline{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin:0;padding:0;border:0}
 .panel form.gsc-sync-inline label,.gsc-sync-inline label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#334155;min-width:200px;margin:0}
 .panel form.gsc-sync-inline button,.gsc-sync-inline button{height:37px;white-space:nowrap}
 .gsc-sync-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding-top:10px;border-top:1px solid #e2e8f0}
