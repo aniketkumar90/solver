@@ -384,13 +384,17 @@ export default router;`;
         </form>
       )}
       {connections.length?(
-        <div className="table-scroll">
+        <div className="connections-list">
           {connections.map(item=>(
-            <div key={item.integrationId} className="panel" style={{marginTop:'1rem'}}>
-              <div className="panel-heading">
+            <div key={item.integrationId} className="connection-card">
+              <div className="connection-card-head">
                 <div>
-                  <h3>{item.displayName} ({item.provider})</h3>
-                  <p>{item.baseUrl} · Status: <b>{item.status}</b>{item.lastErrorCategory?` (${item.lastErrorCategory})`:''}</p>
+                  <h3>{item.displayName} <span className="connection-provider-tag">{item.provider}</span></h3>
+                  <p className="connection-meta">
+                    <span>{item.baseUrl}</span>
+                    <span className={`status ${item.status}`}>{item.status}</span>
+                    {item.lastErrorCategory&&<span className="connection-err-tag">{item.lastErrorCategory}</span>}
+                  </p>
                 </div>
                 {!readOnly&&(
                   <div className="panel-actions">
@@ -401,21 +405,23 @@ export default router;`;
                 )}
               </div>
               {item.capabilities?.length>0&&(
-                <table>
-                  <thead>
-                    <tr><th>Capability</th><th>Access</th><th>Status</th><th>Evidence</th></tr>
-                  </thead>
-                  <tbody>
-                    {item.capabilities.map(cap=>(
-                      <tr key={`${cap.capability}:${cap.access}`}>
-                        <td>{cap.capability}</td>
-                        <td>{cap.access}</td>
-                        <td>{capabilityBadgeText(cap.status)}</td>
-                        <td>{cap.evidenceSummary}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr><th>Capability</th><th>Access</th><th>Status</th><th>Evidence</th></tr>
+                    </thead>
+                    <tbody>
+                      {item.capabilities.map(cap=>(
+                        <tr key={`${cap.capability}:${cap.access}`}>
+                          <td><b>{cap.capability}</b></td>
+                          <td>{cap.access}</td>
+                          <td><span className={`status ${cap.status==='granted'?'connected':cap.status==='failed'?'failed':cap.status==='missing'?'pending':''}`}>{capabilityBadgeText(cap.status)}</span></td>
+                          <td>{cap.evidenceSummary}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           ))}

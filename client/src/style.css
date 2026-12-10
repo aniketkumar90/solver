@@ -166,3 +166,14 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .connector-token-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:#0f172a;background:#f8fafc;padding:4px 8px;border-radius:6px;border:1px solid #e2e8f0;word-break:break-all;display:inline-block}
 .connector-edit-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;margin-top:6px}
 .connector-edit-row input{flex:1;min-width:200px}
+.panel{border-radius:14px;box-shadow:0 1px 3px rgba(15,23,42,.04);border:1px solid #e6eaf2}
+.panel+.panel,.mt-panel{margin-top:18px}
+.panel-heading{flex-wrap:wrap;gap:12px}
+.connections-list{display:grid;gap:16px;margin:16px 18px 20px}
+.connection-card{border:1px solid #e2e8f0;border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+.connection-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;padding:16px 18px;border-bottom:1px solid #f1f5f9;background:#fafbfd}
+.connection-card-head h3{margin:0;font-size:15px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.connection-provider-tag{font-size:11px;font-weight:600;color:#475569;background:#eef2f7;padding:2px 8px;border-radius:999px}
+.connection-meta{margin:6px 0 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#64748b}
+.connection-err-tag{font-size:11px;font-weight:600;color:#b45309;background:#fef3c7;padding:2px 8px;border-radius:999px}
+.connection-card .table-scroll{margin-top:0}
