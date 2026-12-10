@@ -207,16 +207,29 @@ export function createContentProposalsRouter({
         remoteId: req.params.remoteId
       });
       const fields = detail.fields || detail || {};
-      const gscRows = await GscMetric.find({
-        owner: scope.website.owner,
-        websiteId: scope.website.websiteId,
-        query: { $nin: ['', '__DAILY_TOTAL__'] }
-      }).sort({ impressions: -1 }).limit(10).lean();
+      const [gscRows, listItems] = await Promise.all([
+        GscMetric.find({
+          owner: scope.website.owner,
+          websiteId: scope.website.websiteId,
+          query: { $nin: ['', '__DAILY_TOTAL__'] }
+        }).sort({ impressions: -1 }).limit(10).lean(),
+        adapter.readContentList({
+          integration: scope.integration,
+          secretResolver: makeSecretResolver(scope),
+          httpClient: apiHttpClientFactory(req),
+          contentType: body.contentType
+        }).catch(() => [])
+      ]);
       const gscQueries = [...new Set(gscRows.map(x => x.query).filter(Boolean))];
+      const internalLinks = (Array.isArray(listItems) ? listItems : [])
+        .filter(x => String(x.status || '').toLowerCase() === 'published' && String(x.remoteId) !== String(req.params.remoteId))
+        .slice(0, 30);
 
       const aiResult = await generateAiPostOptimization({
         item: fields,
         gscQueries,
+        internalLinks,
+        siteBaseUrl: scope.website.url,
         publish: body.publish,
         httpClient: apiHttpClientFactory(req)
       });

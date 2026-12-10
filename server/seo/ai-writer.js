@@ -134,6 +134,39 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
   return out;
 }
 
+function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '') {
+  const base = String(siteBaseUrl || '').replace(/\/+$/, '');
+  if (!base || !Array.isArray(internalLinks) || !internalLinks.length) return html;
+  let out = String(html || '');
+  const existingHrefs = new Set(
+    [...out.matchAll(/href=["']([^"']+)["']/gi)].map(m => m[1].toLowerCase())
+  );
+  const existingInternalCount = [...existingHrefs].filter(h => h.includes('/blog/')).length;
+  if (existingInternalCount >= 3) return out;
+
+  let added = 0;
+  const maxAdd = 3 - existingInternalCount;
+  for (const link of internalLinks) {
+    if (added >= maxAdd) break;
+    const slug = String(link.slug || '').replace(/^\/?blog\/?/i, '').trim();
+    if (!slug) continue;
+    const targetUrl = `${base}/blog/${slug}`;
+    if (existingHrefs.has(targetUrl.toLowerCase())) continue;
+
+    const kw = String(link.focusKeyword || link.title || '').split('|')[0].replace(/\s+20\d{2}.*$/i, '').trim();
+    if (kw.length < 4) continue;
+    const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Match inside <p> or <li> text only (not inside tags, headings, or existing <a>...</a>)
+    const rx = new RegExp(`(<(?:p|li)[^>]*>(?:(?!<\\/a>|<a\\s).)*?)\\b(${esc})\\b`, 'i');
+    if (rx.test(out)) {
+      out = out.replace(rx, `$1<a href="${targetUrl}" target="_blank" rel="noopener noreferrer">$2</a>`);
+      existingHrefs.add(targetUrl.toLowerCase());
+      added++;
+    }
+  }
+  return out;
+}
+
 function ensureJustifiedParagraphs(html = '') {
   return String(html || '')
     .replace(/<p(\s+[^>]*)?>/gi, (match, attrs = '') => {
@@ -321,6 +354,8 @@ function detectBlogBlueprint(item = {}) {
 export async function generateAiPostOptimization({
   item,
   gscQueries = [],
+  internalLinks = [],
+  siteBaseUrl = '',
   publish = true,
   httpClient = new SafeApiHttpClient(),
   env = process.env
@@ -367,6 +402,7 @@ export async function generateAiPostOptimization({
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
         `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending student questions not already covered in the article (e.g., assignment, practical, student portal, scholarship, or exam validity). Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
+        internalLinks.length ? `7. INTERNAL LINKING: Where natural in introHtml or newFaqItems, mention 1-2 related topics from our published blog catalog (${internalLinks.slice(0, 8).map(l => l.focusKeyword || l.title).join(', ')}) so internal links can be attached.` : '',
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
@@ -483,7 +519,7 @@ export async function generateAiPostOptimization({
             metaTitle: refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now),
             metaDescription: refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now),
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(refreshOutdatedContentDates(mergedContent, now)),
+            content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl)),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
           usedAi = true;
@@ -502,6 +538,7 @@ export async function generateAiPostOptimization({
 
   if (!optimized) {
     optimized = deterministicOptimizePost(item, gscQueries);
+    optimized.content = injectInternalLinks(optimized.content, internalLinks, siteBaseUrl);
   }
 
   const proposedFields = {

@@ -152,9 +152,14 @@ export async function runAutoPublishForWebsite({
           remoteId: item.remoteId
         });
         const fields = detail.fields || detail || {};
+        const internalLinks = allItems
+          .filter(x => String(x.status || '').toLowerCase() === 'published' && String(x.remoteId) !== String(item.remoteId))
+          .slice(0, 30);
         const aiResult = await generateAiPostOptimization({
           item: fields,
           gscQueries,
+          internalLinks,
+          siteBaseUrl: integration.baseUrl,
           publish: true,
           httpClient
         });
