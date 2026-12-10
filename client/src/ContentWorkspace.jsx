@@ -25,6 +25,8 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [aiReport,setAiReport]=useState(null);
   const [editorPost,setEditorPost]=useState(null);
   const [originalEditorPost,setOriginalEditorPost]=useState(null);
+  const [afterEditorPost,setAfterEditorPost]=useState(null);
+  const [previewVersion,setPreviewVersion]=useState('before');
   const [editorMode,setEditorMode]=useState('visual');
   const [findText,setFindText]=useState('');
   const [replaceText,setReplaceText]=useState('');
@@ -81,12 +83,12 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   }
 
   useEffect(()=>{
-    if(editorRef.current&&editorMode==='visual'&&editorPost){
+    if(editorRef.current&&editorMode==='visual'&&editorPost&&document.activeElement!==editorRef.current){
       if(editorRef.current.innerHTML!==(editorPost.content||'')){
         editorRef.current.innerHTML=editorPost.content||'';
       }
     }
-  },[editorPost?.remoteId,editorMode]);
+  },[editorPost?.remoteId,editorPost?.content,editorMode,previewVersion]);
 
   function execWysiwyg(cmd,val=null){
     if(typeof document==='undefined'||!editorRef.current)return;
@@ -156,6 +158,8 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       };
       setEditorPost(loaded);
       setOriginalEditorPost(loaded);
+      setAfterEditorPost(null);
+      setPreviewVersion('before');
       setEditorMode('visual');
     }catch(e){
       setError(e.response?.data?.error||'Unable to load full post content.');
@@ -224,17 +228,20 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       setAiReport(r.data);
       const pf=r.data?.proposal?.proposedFields;
       if(editorPost&&pf){
-        setEditorPost(p=>({
-          ...p,
-          title:pf.title||p.title,
-          metaTitle:pf.metaTitle||p.metaTitle,
-          metaDescription:pf.metaDescription||p.metaDescription,
-          focusKeyword:pf.focusKeyword||p.focusKeyword,
-          content:pf.content||p.content,
+        const updated={
+          ...editorPost,
+          title:pf.title||editorPost.title,
+          metaTitle:pf.metaTitle||editorPost.metaTitle,
+          metaDescription:pf.metaDescription||editorPost.metaDescription,
+          focusKeyword:pf.focusKeyword||editorPost.focusKeyword,
+          content:pf.content||editorPost.content,
           publishDate:new Date().toISOString().slice(0,10),
           updatedDate:new Date().toISOString().slice(0,10),
-          status:pf.status||p.status
-        }));
+          status:pf.status||editorPost.status
+        };
+        setAfterEditorPost(updated);
+        setEditorPost(updated);
+        setPreviewVersion('after');
       }
       setNotice(`Audit & optimization complete for "${item.title}" (Score ${r.data.audit?.score ?? '—'}/100). Review proposal below and click Approve → Apply.`);
       await loadWorkspace(selected);
@@ -402,6 +409,16 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                     <small>/{editorPost.slug}</small>
                   </div>
                   <div className="panel-actions">
+                    {(()=>{
+                      const hasChanges=Boolean(afterEditorPost||(originalEditorPost&&(editorPost.content!==originalEditorPost.content||editorPost.title!==originalEditorPost.title)));
+                      if(!hasChanges)return null;
+                      const showingAfter=previewVersion==='after'||(!afterEditorPost&&hasChanges);
+                      return (
+                        <button type="button" className={`btn btn-small ${showingAfter?'btn-outline':'btn-primary'}`} onClick={()=>{if(showingAfter){setAfterEditorPost(editorPost);setEditorPost(originalEditorPost);setPreviewVersion('before');}else if(afterEditorPost){setEditorPost(afterEditorPost);setPreviewVersion('after');}}}>
+                          {showingAfter?'Before':'After'}
+                        </button>
+                      );
+                    })()}
                     <button type="button" className="btn btn-small btn-dark" disabled={busy} onClick={()=>aiOptimizePost({remoteId:editorPost.remoteId,title:editorPost.title,status:editorPost.status})}>Audit &amp; AI Fix</button>
                     <button type="button" className="btn btn-small btn-outline" onClick={()=>setEditorPost(null)}>← Back to Posts</button>
                   </div>
