@@ -235,6 +235,7 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .post-visual-preview table{width:100%;border-collapse:collapse;margin:14px 0}
 .post-visual-preview th{background:#f8fafc;font-weight:700;text-align:left;color:#0f172a}
 .post-visual-preview th,.post-visual-preview td{border:1px solid #cbd5e1;padding:9px 12px;font-size:13.5px}
+.post-visual-preview b,.post-visual-preview strong{font-weight:700}
 .post-html-textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .post-editor-side{border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#fafbfd;display:grid;gap:12px;align-self:start}
 .post-editor-side h4{margin:0;font-size:14px;color:#0f172a}

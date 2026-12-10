@@ -160,10 +160,6 @@ function deterministicOptimizePost(item, gscQueries = []) {
   }
 
   let content = refreshOutdatedContentDates(String(item.content || ''), now);
-  if (gscQueries.length && !content.toLowerCase().includes('frequently searched')) {
-    const kwList = gscQueries.slice(0, 5).map(q => `<li>${q}</li>`).join('');
-    content = `${content}\n<h2>${currentYear} Key Search Highlights</h2>\n<ul>${kwList}</ul>`;
-  }
 
   return {
     title,
@@ -238,12 +234,12 @@ export async function generateAiPostOptimization({
       const todayLabel = `${now.getUTCDate()} ${MONTH_LABELS[now.getUTCMonth()]} ${currentYear}`;
       const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
       const prompt = [
-        `You are an expert human SEO editor. Optimize this blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
+        `You are an expert human SEO editor for dleducationconnect.in. Optimize this blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
         `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, content, summary.`,
         `Strict Rules:`,
-        `1. PRESERVE FORMATTING: Keep the exact existing HTML layout, headings (<h2>, <h3>), tables (<table>), lists (<ul>, <ol>), and sections intact. Do NOT strip tables or break structure.`,
-        `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, key highlights, and conclusion like a careful human editor, keeping facts accurate.`,
-        `3. REAL OFFICIAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official university site shows these upcoming dates: ${officialDates.join(', ')} — use the real official date if it fits this admission cycle.` : 'If the article already has a valid upcoming date (>= ' + todayLabel + '), keep that real date.'} Only if a date in the content is in the past (earlier than ${todayLabel}) or missing, update it forward by 10-15 days (around ${futureLabel}), and update older years (2022-2025) to ${currentYear}.`,
+        `1. EXACT EDITORIAL FORMAT PRESERVATION: Keep the exact HTML formatting intact — including <p style="text-align: justify;">, <h3><strong><font color="#2563eb">... Latest Updates ${currentYear}:</font></strong></h3>, <a href="..." target="_blank" rel="noopener noreferrer">Source</a> links, all <h2>/<h3> sections, <table> course/fee tables, <ul>/<ol> lists, and FAQ's (Q: / Ans:). Do NOT strip inline styles, tables, Source links, or FAQs.`,
+        `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, Latest Updates bullet, overview, and conclusion like a human editor, keeping facts and fee tables accurate.`,
+        `3. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official university site shows these upcoming dates: ${officialDates.join(', ')} — use the real official date if it fits this admission cycle.` : 'If the article already has a valid upcoming date (>= ' + todayLabel + '), keep that real date.'} Only if a date in the content is in the past (earlier than ${todayLabel}) or missing, update it forward by 10-15 days (around ${futureLabel}), and update older years (2022-2025) to ${currentYear}. Ensure the intro paragraph, Latest Updates ${currentYear} bullet, and FAQ last-date answer all show the SAME consistent deadline date.`,
         `4. SEO META: title & metaTitle <= 62 chars (no HTML entities like &#038;); metaDescription 138-155 chars with high CTR.`,
         `5. KEYWORDS: Naturally weave these Google Search Console queries where relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
         `Current Title: ${item.title || ''}`,
