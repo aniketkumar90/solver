@@ -22,6 +22,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [aiReport,setAiReport]=useState(null);
 
   const selected=connections.find(c=>c.integrationId===selectedId)||null;
 
@@ -67,6 +68,23 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       setPage(1);
     }catch(e){
       setError(e.response?.data?.error||'Unable to load remote content.');
+    }finally{setBusy(false);}
+  }
+
+  async function aiOptimizePost(item){
+    if(!selected)return;
+    setBusy(true);setError('');setNotice('');setAiReport(null);
+    try{
+      const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
+      const r=await api.post(`${base}/content/${encodeURIComponent(item.remoteId)}/ai-optimize`,{
+        contentType,
+        publish:String(item.status).toLowerCase()==='draft'
+      });
+      setAiReport(r.data);
+      setNotice(`Audit & optimization complete for "${item.title}" (Score ${r.data.audit?.score ?? '—'}/100). Review proposal below and click Approve → Apply.`);
+      await loadWorkspace(selected);
+    }catch(e){
+      setError(e.response?.data?.error||'AI audit & optimization failed.');
     }finally{setBusy(false);}
   }
 
@@ -190,6 +208,21 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       </div>
       {error&&<div className="alert error" role="alert">{error}</div>}
       {notice&&<div className="alert success" role="status">{notice}</div>}
+      {aiReport&&(
+        <div className="panel" style={{margin:'12px 18px',padding:'14px 16px',background:'#f8fafc'}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:'8px'}}>
+            <b>SEO Audit &amp; AI Optimization Report · Score: {aiReport.audit?.score ?? '—'}/100 ({aiReport.audit?.wordCount || 0} words)</b>
+            <span className="cat-pill">Engine: {aiReport.aiProvider}</span>
+          </div>
+          {aiReport.aiWarning&&<p style={{margin:'6px 0 0',fontSize:'12px',color:'#b45309'}}>{aiReport.aiWarning}</p>}
+          {aiReport.summary&&<p style={{margin:'6px 0 0',fontSize:'12.5px',color:'#334155'}}>{aiReport.summary}</p>}
+          {aiReport.audit?.issues?.length>0&&(
+            <ul style={{margin:'8px 0 0',paddingLeft:'18px',fontSize:'12px',color:'#475569'}}>
+              {aiReport.audit.issues.map((iss,i)=><li key={i}>{iss}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {connections.length===0?<p>Configure an authorized connection above to inspect content or create proposals.</p>:(
         <>
           <div className="panel-actions">
@@ -255,8 +288,9 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                           <td>
                             {!readOnly&&(
                               <div className="panel-actions">
+                                <button type="button" className="btn btn-small btn-dark" disabled={busy} onClick={()=>aiOptimizePost(it)}>Audit &amp; AI Fix</button>
                                 {String(it.status).toLowerCase()==='draft'&&(
-                                  <button type="button" className="btn btn-small btn-dark" disabled={busy} onClick={()=>quickActionProposal(it,'publish')}>Publish</button>
+                                  <button type="button" className="btn btn-small btn-outline" disabled={busy} onClick={()=>quickActionProposal(it,'publish')}>Publish</button>
                                 )}
                                 <button type="button" className="btn btn-small btn-outline" disabled={busy} onClick={()=>quickActionProposal(it,'edit')}>Edit</button>
                                 <button type="button" className="btn btn-small btn-outline" disabled={busy} onClick={()=>quickActionProposal(it,'delete')}>Delete</button>

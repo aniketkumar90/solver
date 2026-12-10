@@ -6,6 +6,7 @@ import {
   ContentChangeProposal,
   ContentOperation,
   ContentVersion,
+  GscMetric,
   SeoRecommendation,
   SystemLog,
   UpdateHistory,
@@ -14,6 +15,7 @@ import {
   WebsiteIntegration
 } from '../models/index.js';
 import { buildDeterministicSeoFix } from '../seo/optimizer.js';
+import { generateAiPostOptimization } from '../seo/ai-writer.js';
 import { allowRoles, authenticate } from '../middleware/auth.js';
 import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { ConnectorManager } from '../integrations/website-connectors/connector-manager/index.js';
@@ -183,6 +185,104 @@ export function createContentProposalsRouter({
     } catch (error) {
       if (error?.code === 'UNSUPPORTED') return res.status(400).json({ error: error.message, code: 'UNSUPPORTED' });
       next(error);
+    }
+  });
+
+  r.post(`${base}/content/:remoteId/ai-optimize`, authenticate, writeRoles, async (req, res, next) => {
+    try {
+      const scope = await resolveScope(req, res);
+      if (!scope) return;
+      const body = z.object({
+        contentType: z.string().trim().min(1).max(32).default('posts'),
+        publish: z.boolean().default(true)
+      }).strict().default({}).parse(req.body || {});
+      const adapter = connectorManager.forIntegration(scope.integration.provider);
+      if (!adapter) return res.status(400).json({ error: 'Provider adapter is not available.' });
+
+      const detail = await adapter.readContentDetail({
+        integration: scope.integration,
+        secretResolver: makeSecretResolver(scope),
+        httpClient: apiHttpClientFactory(req),
+        contentType: body.contentType,
+        remoteId: req.params.remoteId
+      });
+      const fields = detail.fields || detail || {};
+      const gscRows = await GscMetric.find({
+        owner: scope.website.owner,
+        websiteId: scope.website.websiteId,
+        query: { $nin: ['', '__DAILY_TOTAL__'] }
+      }).sort({ impressions: -1 }).limit(10).lean();
+      const gscQueries = [...new Set(gscRows.map(x => x.query).filter(Boolean))];
+
+      const aiResult = await generateAiPostOptimization({
+        item: fields,
+        gscQueries,
+        publish: body.publish,
+        httpClient: apiHttpClientFactory(req)
+      });
+
+      const action = body.publish ? 'publish' : 'update_draft';
+      const beforeSnapshot = {
+        title: fields.title || detail.title || '',
+        metaTitle: fields.metaTitle || '',
+        metaDescription: fields.metaDescription || '',
+        focusKeyword: fields.focusKeyword || '',
+        content: fields.content || '',
+        status: fields.status || detail.status || 'draft'
+      };
+      const diffSummary = computeFieldDiff(beforeSnapshot, aiResult.proposedFields);
+      const remoteRevision = String(detail.revision || '');
+      const snapshotHash = computeSnapshotHash({
+        action,
+        remoteContentType: body.contentType,
+        remoteId: req.params.remoteId,
+        proposedFields: aiResult.proposedFields,
+        remoteRevision
+      });
+
+      const proposal = await ContentChangeProposal.create({
+        proposalId: `PROP-${randomUUID()}`,
+        owner: scope.website.owner,
+        websiteId: scope.website.websiteId,
+        environmentId: scope.environment.environmentId,
+        integrationId: scope.integration.integrationId,
+        remoteContentType: body.contentType,
+        remoteId: req.params.remoteId,
+        action,
+        proposedFields: aiResult.proposedFields,
+        beforeSnapshot,
+        remoteRevision,
+        snapshotHash,
+        diffSummary,
+        status: 'pending_approval',
+        requestedBy: req.user._id,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+      });
+
+      await SystemLog.create({
+        actor: req.user._id,
+        action: 'content.ai_optimized',
+        targetType: 'ContentChangeProposal',
+        targetId: proposal.proposalId,
+        details: {
+          websiteId: scope.website.websiteId,
+          remoteId: req.params.remoteId,
+          aiProvider: aiResult.aiProvider,
+          usedAi: aiResult.usedAi,
+          auditScore: aiResult.audit.score
+        }
+      });
+
+      res.status(201).json({
+        proposal: publicProposal(proposal),
+        audit: aiResult.audit,
+        usedAi: aiResult.usedAi,
+        aiProvider: aiResult.aiProvider,
+        aiWarning: aiResult.aiWarning,
+        summary: aiResult.summary
+      });
+    } catch (error) {
+      return handleProposalError(error, res, next);
     }
   });
 
