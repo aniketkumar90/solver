@@ -45,8 +45,10 @@ export function auditRemotePost(item = {}) {
   const plainText = content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const wordCount = plainText ? plainText.split(' ').length : 0;
   const focusKeyword = String(item.focusKeyword || '').trim();
-  const currentYear = String(new Date().getUTCFullYear());
-  const hasOutdatedYears = /\b(2022|2023|2024|2025)\b/.test(`${title} ${metaDescription} ${plainText}`);
+  const currentYearNum = new Date().getUTCFullYear();
+  const currentYear = String(currentYearNum);
+  const yearMatches = `${title} ${metaDescription} ${plainText}`.match(/\b20\d{2}\b/g) || [];
+  const hasOutdatedYears = yearMatches.some(y => Number(y) >= 2020 && Number(y) < currentYearNum);
 
   const issues = [];
   let score = 100;
@@ -129,8 +131,11 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
     }
     return full;
   });
-  // Replace remaining older years 2022-2025
-  out = out.replace(/\b(2022|2023|2024|2025)\b/g, String(currentYear));
+  // Replace remaining older years (2020 .. currentYear - 1) dynamically so 2026 -> 2027 in 2027
+  out = out.replace(/\b(20\d{2})\b/g, (full, yStr) => {
+    const y = Number(yStr);
+    return y >= 2020 && y < currentYear ? String(currentYear) : full;
+  });
   return out;
 }
 
@@ -396,7 +401,7 @@ export async function generateAiPostOptimization({
         `Detected Category: ${bp.type}`,
         `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
-        `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years 2022-2025 to ${currentYear} and strip HTML entities like &#038;).`,
+        `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years (< ${currentYear}) to ${currentYear} and strip HTML entities like &#038;).`,
         `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) crisp <p style="text-align: justify;">...</p> paragraph (60-90 words total, NEVER 2 paragraphs) with natural human word variety and varied sentence order (use synonyms like commenced/opened/invited, applicants/learners/candidates, deadline/closing date, session/cycle — never copy-paste the same template across posts). ${bp.type === 'Courses' ? `Cover the course admission overview, key eligibility/career scope, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).` : `Cover the university's UG, PG, Diploma & Certificate (and main courses offered) admission for ${currentYear}, accreditation/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword and naturally weave 1-2 trending Google/GSC keywords (${combinedQueries.slice(0, 4).join(', ') || 'none'}) where relevant.`,
         `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Vary the phrasing and word order naturally using synonyms (started/opened/underway, candidates/learners/applicants, last date/closing date) so every university/course post sounds unique while staying super simple — e.g. "Admissions at [Name] are open for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`,
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
