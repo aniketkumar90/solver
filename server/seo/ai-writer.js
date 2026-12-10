@@ -294,7 +294,8 @@ export async function generateAiPostOptimization({
         `Current Content: ${String(item.content || '').slice(0, 14000)}`
       ].join('\n');
 
-      const res = await httpClient.request({
+      const aiHttp = new SafeApiHttpClient({ timeoutMs: 20000 });
+      const res = await aiHttp.request({
         baseUrl: cfg.baseUrl,
         path: cfg.path,
         allowedPathPrefixes: [cfg.path],
@@ -306,8 +307,10 @@ export async function generateAiPostOptimization({
         body: {
           model: cfg.model,
           temperature: 0.3,
+          max_tokens: 6000,
+          ...(cfg.provider === 'groq' || cfg.provider === 'openai' ? { response_format: { type: 'json_object' } } : {}),
           messages: [
-            { role: 'system', content: 'You output strict JSON only without markdown fences.' },
+            { role: 'system', content: 'You output strict valid JSON only without markdown fences.' },
             { role: 'user', content: prompt }
           ]
         },

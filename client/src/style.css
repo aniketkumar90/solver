@@ -256,5 +256,12 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .wysiwyg-toolbar button:hover{background:#f1f5f9}
 .wysiwyg-editable{border-radius:0 0 10px 10px;outline:none;min-height:320px}
 .wysiwyg-editable:focus{border-color:#f04f16;box-shadow:0 0 0 3px rgba(240,79,22,.1)}
-@media(max-width:960px){.post-editor-grid,.post-editor-meta-row,.post-find-replace{grid-template-columns:1fr}}
+.before-after-wrap{display:grid;gap:14px}
+.before-after-meta,.before-after-content-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.before-after-col{padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#fafbfd;font-size:12.5px;display:grid;gap:6px}
+.before-after-col p{margin:0;color:#334155;line-height:1.5;word-break:break-word}
+.before-after-label{font-size:11.5px;font-weight:700;padding:6px 10px;background:#fef3c7;color:#92400e;border-radius:8px 8px 0 0;border:1px solid #e2e8f0;border-bottom:0}
+.before-after-label.after{background:#dcfce7;color:#166534}
+.before-after-content-grid .post-visual-preview{border-radius:0 0 8px 8px;max-height:460px}
+@media(max-width:960px){.post-editor-grid,.post-editor-meta-row,.post-find-replace,.before-after-meta,.before-after-content-grid{grid-template-columns:1fr}}
 @media(max-width:960px){.website-workspace-shell{grid-template-columns:1fr}.website-subnav{position:sticky;top:58px;z-index:9;height:auto;flex-direction:row;overflow-x:auto;gap:6px;padding:8px 12px;border-right:0;border-bottom:1px solid #e6eaf2}.website-subnav-head{display:none}.website-subnav-item{width:auto;white-space:nowrap;flex:none}.website-subnav-body{padding:16px 14px 36px}}

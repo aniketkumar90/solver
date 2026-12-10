@@ -24,6 +24,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [notice,setNotice]=useState('');
   const [aiReport,setAiReport]=useState(null);
   const [editorPost,setEditorPost]=useState(null);
+  const [originalEditorPost,setOriginalEditorPost]=useState(null);
   const [editorMode,setEditorMode]=useState('visual');
   const [findText,setFindText]=useState('');
   const [replaceText,setReplaceText]=useState('');
@@ -139,7 +140,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         const dt=new Date(v);
         return Number.isNaN(dt.getTime())?new Date().toISOString().slice(0,10):dt.toISOString().slice(0,10);
       };
-      setEditorPost({
+      const loaded={
         remoteId:item.remoteId,
         title:f.title||item.title||'',
         slug:f.slug||item.slug||'',
@@ -152,7 +153,9 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         status:String(f.status||item.status||'draft').toLowerCase()==='published'?'Published':'Draft',
         publishDate:toDateInput(f.publishDate),
         updatedDate:toDateInput(f.updatedDate||f.updatedAt)
-      });
+      };
+      setEditorPost(loaded);
+      setOriginalEditorPost(loaded);
       setEditorMode('visual');
     }catch(e){
       setError(e.response?.data?.error||'Unable to load full post content.');
@@ -453,10 +456,11 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                       <button type="button" className="btn btn-small btn-outline" onClick={applyFindReplace}>Replace All</button>
                     </div>
                     <div className="post-editor-content-head">
-                      <b>Blog Content <span className="cat-pill">{editorMode==='visual'?'Visual WYSIWYG Mode':'HTML Code Mode'}</span></b>
+                      <b>Blog Content <span className="cat-pill">{editorMode==='visual'?'Visual WYSIWYG Mode':editorMode==='html'?'HTML Code Mode':'Before & After Comparison'}</span></b>
                       <div className="panel-actions">
                         <button type="button" className={`btn btn-small ${editorMode==='visual'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('visual')}>Visual WYSIWYG</button>
                         <button type="button" className={`btn btn-small ${editorMode==='html'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('html')}>&lt;/&gt; HTML Code</button>
+                        <button type="button" className={`btn btn-small ${editorMode==='compare'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('compare')}>Before &amp; After</button>
                       </div>
                     </div>
                     {editorMode==='visual'&&(
@@ -487,8 +491,37 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                         className="post-visual-preview wysiwyg-editable"
                         onInput={e=>setEditorPost(p=>p?{...p,content:e.currentTarget.innerHTML}:p)}
                       />
-                    ):(
+                    ):editorMode==='html'?(
                       <textarea className="post-html-textarea" rows="18" value={editorPost.content} onChange={e=>setEditorPost({...editorPost,content:e.target.value})}/>
+                    ):(
+                      <div className="before-after-wrap">
+                        <div className="before-after-meta">
+                          <div className="before-after-col">
+                            <span className="status pending">Before (Original)</span>
+                            <p><b>Title:</b> {originalEditorPost?.title||'—'}</p>
+                            <p><b>Meta Title:</b> {originalEditorPost?.metaTitle||'—'}</p>
+                            <p><b>Meta Description:</b> {originalEditorPost?.metaDescription||'—'}</p>
+                            <p><b>Focus Keyword:</b> {originalEditorPost?.focusKeyword||'—'}</p>
+                          </div>
+                          <div className="before-after-col">
+                            <span className="status connected">After (Current / AI)</span>
+                            <p><b>Title:</b> {editorPost.title||'—'}</p>
+                            <p><b>Meta Title:</b> {editorPost.metaTitle||'—'}</p>
+                            <p><b>Meta Description:</b> {editorPost.metaDescription||'—'}</p>
+                            <p><b>Focus Keyword:</b> {editorPost.focusKeyword||'—'}</p>
+                          </div>
+                        </div>
+                        <div className="before-after-content-grid">
+                          <div>
+                            <div className="before-after-label">Before Content</div>
+                            <div className="post-visual-preview" dangerouslySetInnerHTML={{__html:originalEditorPost?.content||''}} />
+                          </div>
+                          <div>
+                            <div className="before-after-label after">After Content</div>
+                            <div className="post-visual-preview" dangerouslySetInnerHTML={{__html:editorPost.content||''}} />
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                   <aside className="post-editor-side">
