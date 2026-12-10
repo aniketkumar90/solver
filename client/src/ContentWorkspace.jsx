@@ -1,4 +1,4 @@
-import {Fragment,useEffect,useState} from 'react';
+import {Fragment,useEffect,useRef,useState} from 'react';
 import {api} from './api.js';
 
 export default function ContentWorkspace({websiteId,readOnly=false}){
@@ -27,7 +27,10 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [editorMode,setEditorMode]=useState('visual');
   const [findText,setFindText]=useState('');
   const [replaceText,setReplaceText]=useState('');
+  const [findMatchCase,setFindMatchCase]=useState(false);
+  const [seoChecklistOpen,setSeoChecklistOpen]=useState(false);
   const [expandedProposalId,setExpandedProposalId]=useState('');
+  const editorRef=useRef(null);
 
   const selected=connections.find(c=>c.integrationId===selectedId)||null;
 
@@ -76,24 +79,51 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
     }finally{setBusy(false);}
   }
 
+  useEffect(()=>{
+    if(editorRef.current&&editorMode==='visual'&&editorPost){
+      if(editorRef.current.innerHTML!==(editorPost.content||'')){
+        editorRef.current.innerHTML=editorPost.content||'';
+      }
+    }
+  },[editorPost?.remoteId,editorMode]);
+
+  function execWysiwyg(cmd,val=null){
+    if(typeof document==='undefined'||!editorRef.current)return;
+    editorRef.current.focus();
+    document.execCommand(cmd,false,val);
+    setEditorPost(p=>p?{...p,content:editorRef.current.innerHTML}:p);
+  }
+
+  function autoGenerateSlug(titleText){
+    return String(titleText||'').toLowerCase().replace(/[^a-z0-9\s-]/g,'').trim().replace(/\s+/g,'-').replace(/-+/g,'-');
+  }
+
   function computeEditorSeo(post){
-    if(!post)return{score:0,words:0,checks:[]};
+    if(!post)return{score:0,words:0,readMin:1,density:'0.00',grade:'Grade C',level:'Needs Work',checks:[]};
     const t=String(post.title||'').trim();
     const md=String(post.metaDescription||'').trim();
     const kw=String(post.focusKeyword||'').trim();
     const html=String(post.content||'');
     const plain=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
     const words=plain?plain.split(' ').length:0;
+    const readMin=Math.max(1,Math.ceil(words/200));
+    const kwCount=kw&&plain?(plain.toLowerCase().match(new RegExp(kw.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length:0;
+    const density=words>0?((kwCount*Math.max(1,kw.split(/\s+/).length)/words)*100).toFixed(2):'0.00';
     const checks=[
       ['Title 20–65 chars',t.length>=20&&t.length<=65],
       ['Meta description 70–160 chars',md.length>=70&&md.length<=160],
       ['Focus keyword set',Boolean(kw)],
+      ['Focus keyword in title',Boolean(kw)&&t.toLowerCase().includes(kw.toLowerCase())],
       ['600+ words',words>=600],
       ['Has H2/H3 headings',/<h[23][^>]*>/i.test(html)],
+      ['Has internal/external link',/<a\s+href=/i.test(html)],
       ['Current 2026 dates',!/\b(2022|2023|2024|2025)\b/.test(`${t} ${md} ${plain}`)]
     ];
     const passed=checks.filter(c=>c[1]).length;
-    return{score:Math.round((passed/checks.length)*100),words,checks};
+    const score=Math.round((passed/checks.length)*100);
+    const grade=score>=85?'Grade A+':score>=70?'Grade A':score>=50?'Grade B':'Grade C';
+    const level=score>=80?'Excellent':score>=60?'Good':'Needs Work';
+    return{score,words,readMin,density,grade,level,checks};
   }
 
   async function openPostEditor(item){
@@ -116,6 +146,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         metaTitle:f.metaTitle||f.title||item.title||'',
         metaDescription:f.metaDescription||f.excerpt||'',
         focusKeyword:f.focusKeyword||item.focusKeyword||'',
+        excerpt:f.excerpt||'',
         category:f.category||item.category||'University',
         content:f.content||'',
         status:String(f.status||item.status||'draft').toLowerCase()==='published'?'Published':'Draft',
@@ -131,7 +162,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   function applyFindReplace(){
     if(!editorPost||!findText)return;
     const esc=findText.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    const rx=new RegExp(esc,'g');
+    const rx=new RegExp(esc,findMatchCase?'g':'gi');
     setEditorPost(p=>({
       ...p,
       title:p.title.replace(rx,replaceText),
@@ -139,6 +170,9 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       metaDescription:p.metaDescription.replace(rx,replaceText),
       content:p.content.replace(rx,replaceText)
     }));
+    if(editorRef.current&&editorMode==='visual'){
+      editorRef.current.innerHTML=editorRef.current.innerHTML.replace(rx,replaceText);
+    }
     setNotice(`Replaced "${findText}" across title, meta, and content.`);
   }
 
@@ -154,6 +188,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         metaTitle:editorPost.metaTitle,
         metaDescription:editorPost.metaDescription,
         focusKeyword:editorPost.focusKeyword,
+        excerpt:editorPost.excerpt,
         category:editorPost.category,
         content:editorPost.content,
         status:publishNow?'Published':editorPost.status,
@@ -371,16 +406,32 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                 <div className="post-editor-seo-bar">
                   <div className="post-editor-score">
                     <strong>{seo.score}<span>/100</span></strong>
-                    <div><b>SEO Level: {seo.score>=80?'Excellent':seo.score>=60?'Good':'Needs Work'}</b><small>{seo.words} words · {seo.checks.filter(c=>c[1]).length}/{seo.checks.length} checks passed</small></div>
+                    <div>
+                      <div style={{display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap'}}>
+                        <b>SEO Level: {seo.level}</b>
+                        <span className="status connected">{seo.grade}</span>
+                      </div>
+                      <small>{seo.words} words ({seo.readMin} min read) · Density {seo.density}% · {seo.checks.filter(c=>c[1]).length}/{seo.checks.length} checks passed</small>
+                    </div>
                   </div>
-                  <div className="post-editor-checks">
-                    {seo.checks.map(([label,ok])=>(
-                      <span key={label} className={`status ${ok?'connected':'pending'}`}>{ok?'✓':'!'} {label}</span>
-                    ))}
-                  </div>
+                  <button type="button" className="btn btn-small btn-outline" onClick={()=>setSeoChecklistOpen(o=>!o)}>
+                    {seoChecklistOpen?'Hide SEO Checklist ▲':`Inspect SEO Checklist (${seo.checks.filter(c=>c[1]).length}/${seo.checks.length}) ▼`}
+                  </button>
+                  <div className="post-seo-progress"><span style={{width:`${seo.score}%`}}/></div>
+                  {seoChecklistOpen&&(
+                    <div className="post-editor-checks">
+                      {seo.checks.map(([label,ok])=>(
+                        <span key={label} className={`status ${ok?'connected':'pending'}`}>{ok?'✓':'!'} {label}</span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="post-editor-grid">
                   <div className="post-editor-main">
+                    <div className="post-permalink-row">
+                      <span>Permalink: <code>/blog/{editorPost.slug}</code></span>
+                      <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,slug:autoGenerateSlug(editorPost.title)})}>⚡ Auto generate url</button>
+                    </div>
                     <label>Permalink / Slug<input value={editorPost.slug} onChange={e=>setEditorPost({...editorPost,slug:e.target.value})}/></label>
                     <label>Blog Title ({editorPost.title.length} chars)<input value={editorPost.title} onChange={e=>setEditorPost({...editorPost,title:e.target.value})}/></label>
                     <div className="post-editor-meta-row">
@@ -388,22 +439,56 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                       <label>Focus Keyword<input value={editorPost.focusKeyword} onChange={e=>setEditorPost({...editorPost,focusKeyword:e.target.value})}/></label>
                     </div>
                     <label>Meta Description ({editorPost.metaDescription.length}/160)<textarea rows="2" value={editorPost.metaDescription} onChange={e=>setEditorPost({...editorPost,metaDescription:e.target.value})}/></label>
+                    <label>Short Excerpt ({(editorPost.excerpt||'').length}/1000)<textarea rows="2" value={editorPost.excerpt||''} onChange={e=>setEditorPost({...editorPost,excerpt:e.target.value})}/></label>
+                    <div className="post-serp-preview">
+                      <small>Google SERP Preview</small>
+                      <b>{editorPost.metaTitle||editorPost.title||'Untitled Post'}</b>
+                      <span>https://dleducationconnect.in/blog/{editorPost.slug}</span>
+                      <p>{editorPost.metaDescription||editorPost.excerpt||'Add a compelling meta description for Google search results.'}</p>
+                    </div>
                     <div className="post-find-replace">
                       <input placeholder="Find (e.g. 15 November 2026)" value={findText} onChange={e=>setFindText(e.target.value)}/>
                       <input placeholder="Replace with (e.g. 25 December 2026)" value={replaceText} onChange={e=>setReplaceText(e.target.value)}/>
+                      <label className="check-row" style={{fontSize:'12px',whiteSpace:'nowrap'}}><input type="checkbox" checked={findMatchCase} onChange={e=>setFindMatchCase(e.target.checked)}/> Match case</label>
                       <button type="button" className="btn btn-small btn-outline" onClick={applyFindReplace}>Replace All</button>
                     </div>
                     <div className="post-editor-content-head">
-                      <b>Blog Content</b>
+                      <b>Blog Content <span className="cat-pill">{editorMode==='visual'?'Visual WYSIWYG Mode':'HTML Code Mode'}</span></b>
                       <div className="panel-actions">
-                        <button type="button" className={`btn btn-small ${editorMode==='visual'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('visual')}>Visual Preview</button>
+                        <button type="button" className={`btn btn-small ${editorMode==='visual'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('visual')}>Visual WYSIWYG</button>
                         <button type="button" className={`btn btn-small ${editorMode==='html'?'btn-dark':'btn-outline'}`} onClick={()=>setEditorMode('html')}>&lt;/&gt; HTML Code</button>
                       </div>
                     </div>
+                    {editorMode==='visual'&&(
+                      <div className="wysiwyg-toolbar">
+                        <select defaultValue="p" onChange={e=>{execWysiwyg('formatBlock',e.target.value);e.target.value='p';}} aria-label="Text format">
+                          <option value="p">Normal Text</option>
+                          <option value="h2">Heading 2 (H2)</option>
+                          <option value="h3">Heading 3 (H3)</option>
+                          <option value="h4">Heading 4 (H4)</option>
+                          <option value="blockquote">Quote</option>
+                        </select>
+                        <button type="button" onClick={()=>execWysiwyg('bold')} title="Bold"><b>B</b></button>
+                        <button type="button" onClick={()=>execWysiwyg('italic')} title="Italic"><i>I</i></button>
+                        <button type="button" onClick={()=>execWysiwyg('underline')} title="Underline"><u>U</u></button>
+                        <button type="button" onClick={()=>execWysiwyg('insertUnorderedList')} title="Bullet list">• List</button>
+                        <button type="button" onClick={()=>execWysiwyg('insertOrderedList')} title="Numbered list">1. List</button>
+                        <button type="button" onClick={()=>execWysiwyg('justifyLeft')} title="Align left">Left</button>
+                        <button type="button" onClick={()=>execWysiwyg('justifyCenter')} title="Align center">Center</button>
+                        <button type="button" onClick={()=>{const u=window.prompt('Enter link URL (https://...)');if(u)execWysiwyg('createLink',u);}} title="Insert link">Link</button>
+                        <button type="button" onClick={()=>execWysiwyg('removeFormat')} title="Clear format">Clear</button>
+                      </div>
+                    )}
                     {editorMode==='visual'?(
-                      <div className="post-visual-preview" dangerouslySetInnerHTML={{__html:editorPost.content}} />
+                      <div
+                        ref={editorRef}
+                        contentEditable={!readOnly}
+                        suppressContentEditableWarning
+                        className="post-visual-preview wysiwyg-editable"
+                        onInput={e=>setEditorPost(p=>p?{...p,content:e.currentTarget.innerHTML}:p)}
+                      />
                     ):(
-                      <textarea className="post-html-textarea" rows="16" value={editorPost.content} onChange={e=>setEditorPost({...editorPost,content:e.target.value})}/>
+                      <textarea className="post-html-textarea" rows="18" value={editorPost.content} onChange={e=>setEditorPost({...editorPost,content:e.target.value})}/>
                     )}
                   </div>
                   <aside className="post-editor-side">
