@@ -144,7 +144,7 @@ function WebsiteDetails({admin=false}){
     ['automation','Analytics & Jobs',Zap],
     ['settings','Settings',Settings]
   ];
-  return <><PageTitle eyebrow={admin?'PLATFORM ENVIRONMENT':'WEBSITE CONNECTION'} title={w.name} body={`${w.url} · ${w.websiteId}`} action={<a className="btn btn-outline" href={w.url} target="_blank" rel="noreferrer">Open website <ExternalLink size={15}/></a>}/>{error&&<div className="alert error">{error}</div>}{message&&<div className="alert success">{message}</div>}
+  return <><div className="website-compact-head"><h1>{w.name}</h1><a className="btn btn-small btn-outline" href={w.url} target="_blank" rel="noreferrer">Open website <ExternalLink size={14}/></a></div>{error&&<div className="alert error">{error}</div>}{message&&<div className="alert success">{message}</div>}
   <div className="website-workspace-shell">
     <aside className="website-subnav" aria-label="Website sections">
       <div className="website-subnav-head">
