@@ -26,6 +26,7 @@ const writeRoles = allowRoles('website_manager', 'super_admin');
 const autoPublishConfigSchema = z.object({
   dailyUpdateLimit: z.number().int().min(0).max(25).default(10),
   dailyDraftPublishLimit: z.number().int().min(0).max(25).default(5),
+  gapMinutes: z.number().min(0).max(240).default(0),
   autoApply: z.boolean().default(true)
 }).strict();
 
@@ -242,16 +243,21 @@ router.post('/websites/:websiteId/auto-publish/run', authenticate, writeRoles, a
     }).sort({ updatedAt: -1 }).lean();
     const dailyUpdateLimit = input.dailyUpdateLimit ?? savedJob?.config?.dailyUpdateLimit ?? 10;
     const dailyDraftPublishLimit = input.dailyDraftPublishLimit ?? savedJob?.config?.dailyDraftPublishLimit ?? 5;
+    const gapMinutes = input.gapMinutes ?? savedJob?.config?.gapMinutes ?? 0;
     const result = await runAutoPublishForWebsite({
       owner: website.owner,
       websiteId: website.websiteId,
       dailyUpdateLimit,
-      dailyDraftPublishLimit
+      dailyDraftPublishLimit,
+      gapMinutes
     });
     if (savedJob) {
+      const nextExec = gapMinutes >= 1 && result.processedCount > 0
+        ? new Date(Date.now() + gapMinutes * 60 * 1000)
+        : savedJob.nextExecution;
       await AutomationJob.updateOne(
         { _id: savedJob._id },
-        { $set: { lastExecution: new Date(), lastResult: result } }
+        { $set: { lastExecution: new Date(), lastResult: result, ...(nextExec ? { nextExecution: nextExec } : {}) } }
       );
     }
     res.json(result);

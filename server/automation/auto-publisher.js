@@ -39,6 +39,8 @@ export async function runAutoPublishForWebsite({
   websiteId,
   dailyUpdateLimit = 10,
   dailyDraftPublishLimit = 5,
+  gapMinutes = 0,
+  maxPosts = null,
   httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
 }) {
   const integration = await WebsiteIntegration.findOne({
@@ -101,10 +103,12 @@ export async function runAutoPublishForWebsite({
     .sort(byOldest)
     .slice(0, Math.max(0, Number(dailyDraftPublishLimit) || 0));
 
-  const queue = [
+  const fullQueue = [
     ...draftsToPublish.map(item => ({ item, kind: 'draft_publish' })),
     ...publishedToRefresh.map(item => ({ item, kind: 'published_refresh' }))
   ];
+  const effectiveMax = maxPosts ?? (Number(gapMinutes) >= 1 ? 1 : fullQueue.length);
+  const queue = fullQueue.slice(0, Math.max(0, effectiveMax));
 
   if (!queue.length) {
     return {
@@ -128,8 +132,14 @@ export async function runAutoPublishForWebsite({
   let updatedPublishedCount = 0;
   let publishedDraftCount = 0;
 
-  const batchSize = 3;
+  const gapMs = Number(gapMinutes) > 0 && Number(gapMinutes) < 1
+    ? Math.min(30_000, Math.round(Number(gapMinutes) * 60_000))
+    : 0;
+  const batchSize = gapMs > 0 ? 1 : 3;
   for (let i = 0; i < queue.length; i += batchSize) {
+    if (i > 0 && gapMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, gapMs));
+    }
     const batch = queue.slice(i, i + batchSize);
     const settled = await Promise.all(batch.map(async ({ item, kind }) => {
       try {
@@ -209,12 +219,17 @@ export async function runAutoPublishForWebsite({
     results.push(...settled);
   }
 
+  const gapNote = Number(gapMinutes) >= 1 && fullQueue.length > queue.length
+    ? ` Next post scheduled automatically after ${gapMinutes} min.`
+    : '';
+
   return {
     ok: true,
     updatedPublishedCount,
     publishedDraftCount,
     processedCount: updatedPublishedCount + publishedDraftCount,
+    remainingForToday: Math.max(0, fullQueue.length - queue.length),
     items: results,
-    summary: `Auto-Publisher processed ${updatedPublishedCount + publishedDraftCount} posts (${publishedDraftCount} drafts published, ${updatedPublishedCount} published posts refreshed with today's date).`
+    summary: `Auto-Publisher processed ${updatedPublishedCount + publishedDraftCount} post(s) (${publishedDraftCount} drafts published, ${updatedPublishedCount} published posts refreshed with today's date).${gapNote}`
   };
 }

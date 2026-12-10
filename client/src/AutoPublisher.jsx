@@ -5,6 +5,7 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
   const [job, setJob] = useState(null);
   const [dailyUpdateLimit, setDailyUpdateLimit] = useState(10);
   const [dailyDraftPublishLimit, setDailyDraftPublishLimit] = useState(5);
+  const [gapMinutes, setGapMinutes] = useState(15);
   const [scheduleHour, setScheduleHour] = useState(9);
   const [scheduleMinute, setScheduleMinute] = useState(0);
   const [timezone, setTimezone] = useState('Asia/Kolkata');
@@ -23,6 +24,7 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
       if (found) {
         setDailyUpdateLimit(found.config?.dailyUpdateLimit ?? 10);
         setDailyDraftPublishLimit(found.config?.dailyDraftPublishLimit ?? 5);
+        setGapMinutes(found.config?.gapMinutes ?? 0);
         setScheduleHour(found.scheduleHour ?? 9);
         setScheduleMinute(found.scheduleMinute ?? 0);
         setTimezone(found.timezone || 'Asia/Kolkata');
@@ -51,6 +53,7 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
         config: {
           dailyUpdateLimit: Math.max(0, Math.min(25, Number(dailyUpdateLimit) || 0)),
           dailyDraftPublishLimit: Math.max(0, Math.min(25, Number(dailyDraftPublishLimit) || 0)),
+          gapMinutes: Math.max(0, Math.min(240, Number(gapMinutes) || 0)),
           autoApply: true
         },
         details: `Daily auto-publish: ${dailyDraftPublishLimit} drafts + ${dailyUpdateLimit} published refreshes`
@@ -83,6 +86,7 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
       const r = await api.post(`/websites/${websiteId}/auto-publish/run`, {
         dailyUpdateLimit: Math.max(0, Math.min(25, Number(dailyUpdateLimit) || 0)),
         dailyDraftPublishLimit: Math.max(0, Math.min(25, Number(dailyDraftPublishLimit) || 0)),
+        gapMinutes: Math.max(0, Math.min(240, Number(gapMinutes) || 0)),
         autoApply: true
       });
       setRunResult(r.data);
@@ -176,12 +180,29 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
               />
             </label>
             <label>
+              Gap Between Each Post (Publish Interval)
+              <select disabled={readOnly} value={String(gapMinutes)} onChange={e => setGapMinutes(Number(e.target.value))}>
+                <option value="0">No gap (publish batch at once)</option>
+                <option value="0.25">15 seconds between posts</option>
+                <option value="0.5">30 seconds between posts</option>
+                <option value="5">5 minutes between posts</option>
+                <option value="15">15 minutes between posts</option>
+                <option value="30">30 minutes between posts</option>
+                <option value="60">1 hour between posts</option>
+                <option value="120">2 hours between posts</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="post-editor-meta-row">
+            <label>
               Automation Status
               <select disabled={readOnly} value={enabled ? 'active' : 'paused'} onChange={e => setEnabled(e.target.value === 'active')}>
                 <option value="active">Active (Auto-run daily)</option>
                 <option value="paused">Paused</option>
               </select>
             </label>
+            <div />
           </div>
 
           {!readOnly && (

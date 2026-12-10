@@ -184,7 +184,8 @@ async function runTaskLogic(job, website) {
       owner: job.owner,
       websiteId: job.websiteId,
       dailyUpdateLimit: job.config?.dailyUpdateLimit ?? 10,
-      dailyDraftPublishLimit: job.config?.dailyDraftPublishLimit ?? 5
+      dailyDraftPublishLimit: job.config?.dailyDraftPublishLimit ?? 5,
+      gapMinutes: job.config?.gapMinutes ?? 0
     });
   }
 
@@ -513,11 +514,14 @@ export async function executeAutomationJob({ jobId = null, actor = null, now = n
 
     const result = await runTaskLogic(job, website);
     const completedAt = new Date();
-    const nextExecution = computeNextExecution(job.frequency || 'daily', job.timezone || 'UTC', completedAt, {
-      hour: job.scheduleHour ?? 9,
-      minute: job.scheduleMinute ?? 0,
-      weekday: job.scheduleWeekday
-    });
+    const gapMins = job.taskType === 'auto_publish' ? Number(job.config?.gapMinutes || 0) : 0;
+    const nextExecution = (gapMins >= 1 && result.remainingForToday > 0 && result.processedCount > 0)
+      ? new Date(completedAt.getTime() + gapMins * 60_000)
+      : computeNextExecution(job.frequency || 'daily', job.timezone || 'UTC', completedAt, {
+        hour: job.scheduleHour ?? 9,
+        minute: job.scheduleMinute ?? 0,
+        weekday: job.scheduleWeekday
+      });
     const nextStatus = job.frequency === 'manual' ? 'completed' : 'scheduled';
 
     const updatedJob = await AutomationJob.findOneAndUpdate(
@@ -529,7 +533,7 @@ export async function executeAutomationJob({ jobId = null, actor = null, now = n
           nextExecution,
           retryCount: 0,
           lastError: null,
-          lastResult: { summary: result.summary, completedAt }
+          lastResult: { ...result, completedAt }
         },
         $unset: { leaseId: 1, leaseUntil: 1 }
       },
