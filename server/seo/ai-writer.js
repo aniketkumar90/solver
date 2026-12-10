@@ -54,19 +54,19 @@ export function auditRemotePost(item = {}) {
   if (!title || title.length < 20) {
     issues.push('Title is missing or too short (< 20 chars).');
     score -= 15;
-  } else if (title.length > 68) {
-    issues.push(`Title is too long (${title.length} chars; recommended <= 65).`);
+  } else if (title.length > 70) {
+    issues.push(`Title is too long (${title.length} chars; recommended 40-70).`);
     score -= 10;
   }
   if (/&#038;|&amp;|&nbsp;/.test(String(item.title || ''))) {
     issues.push('Title contains raw HTML entity encoding.');
     score -= 5;
   }
-  if (!metaDescription || metaDescription.length < 70) {
-    issues.push('Meta description is missing or too short (< 70 chars).');
+  if (!metaDescription || metaDescription.length < 80) {
+    issues.push('Meta description is missing or too short (< 80 chars).');
     score -= 15;
   } else if (metaDescription.length > 165) {
-    issues.push(`Meta description is too long (${metaDescription.length} chars; recommended 140-158).`);
+    issues.push(`Meta description is too long (${metaDescription.length} chars; recommended 120-165).`);
     score -= 8;
   }
   if (!focusKeyword) {
@@ -157,21 +157,21 @@ function deterministicOptimizePost(item, gscQueries = []) {
     .trim();
 
   let title = clean(item.title || 'Untitled Post');
-  if (title.length > 65) {
-    title = title.slice(0, 62).replace(/\s+\S*$/, '').trim();
+  if (title.length > 75) {
+    title = title.slice(0, 70).replace(/\s+\S*$/, '').trim();
   }
   const focusKeyword = String(item.focusKeyword || gscQueries[0] || title.split('|')[0]).trim().slice(0, 80);
   let metaTitle = clean(item.metaTitle || title);
-  if (metaTitle.length > 62) {
-    metaTitle = metaTitle.slice(0, 59).replace(/\s+\S*$/, '').trim();
+  if (metaTitle.length > 70) {
+    metaTitle = metaTitle.slice(0, 70).replace(/\s+\S*$/, '').trim();
   }
 
   let metaDescription = clean(item.metaDescription || item.excerpt || '');
-  if (metaDescription.length < 70) {
+  if (metaDescription.length < 80) {
     metaDescription = `${title} — Complete ${currentYear} guide covering eligibility, fees, admission dates, courses, and official application steps.`;
   }
-  if (metaDescription.length > 158) {
-    metaDescription = `${metaDescription.slice(0, 155).replace(/\s+\S*$/, '').trim()}...`;
+  if (metaDescription.length > 165) {
+    metaDescription = `${metaDescription.slice(0, 162).replace(/\s+\S*$/, '').trim()}...`;
   }
 
   let content = ensureJustifiedParagraphs(refreshOutdatedContentDates(String(item.content || ''), now));
@@ -290,24 +290,32 @@ export async function generateAiPostOptimization({
       const todayLabel = `${now.getUTCDate()} ${MONTH_LABELS[now.getUTCMonth()]} ${currentYear}`;
       const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
       const bp = detectBlogBlueprint(item);
+      const rawHtml = String(item.content || '');
+      const latestRx = /(<h[23][^>]*>[\s\S]*?Latest Updates[\s\S]*?<\/h[23]>\s*(?:<ul[^>]*>[\s\S]*?<\/ul>|<p[^>]*>[\s\S]*?<\/p>)?)/i;
+      const latestMatch = rawHtml.match(latestRx);
+      const firstHeadingIdx = rawHtml.search(/<h[23][^>]*>/i);
+      const introSlice = firstHeadingIdx > 0 ? rawHtml.slice(0, firstHeadingIdx) : rawHtml.slice(0, 1400);
+      const sourceHrefMatch = (latestMatch?.[0] || rawHtml).match(/href=["'](https?:\/\/[^"']+)["']/i);
+      const sourceHref = sourceHrefMatch ? sourceHrefMatch[1] : '';
+
       const prompt = [
-        `You are an expert human SEO editor for dleducationconnect.in. Optimize this ${bp.type} blog post for Google ranking and ${currentYear} freshness (Today is ${todayLabel}).`,
-        `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, content, summary.`,
+        `You are an expert human SEO editor for dleducationconnect.in. Optimize this ${bp.type} blog post for ${currentYear} freshness (Today is ${todayLabel}) WITHOUT deleting or shortening existing sections/tables/headings.`,
+        `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, introHtml, latestUpdateText, summary.`,
         `Detected Category: ${bp.type}`,
-        `Expected ${bp.type} Section Blueprint: ${bp.blueprint.join(' -> ')}`,
-        `Existing Headings in This Post (preserve and improve these, only add missing critical sections like Latest Updates ${currentYear} or FAQ's if absent): ${bp.existingHeadings.join(' | ') || 'None'}`,
+        `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
-        `1. EXACT EDITORIAL FORMAT PRESERVATION & JUSTIFY: Keep the exact HTML formatting intact — every <p> MUST use <p style="text-align: justify;">, plus <h3><strong><font color="#2563eb">... Latest Updates ${currentYear}:</font></strong></h3>, <a href="..." target="_blank" rel="noopener noreferrer">Source</a> links, all <h2>/<h3> sections, <table> course/fee tables, <ul>/<ol> lists, and FAQ's (Q: / Ans:). Do NOT strip inline styles, tables, Source links, or FAQs.`,
-        `2. SHORT & SIMPLE LATEST UPDATES (1-2 SENTENCES MAX): Write the Latest Updates section in simple, plain words — 1 to 2 short sentences ONLY (e.g. "[Name] has begun the admission process for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} academic session. Apply before the last date of [Date]*." followed by the Source link). NEVER write a long 5-10 line paragraph in Latest Updates.`,
-        `3. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, overview, and conclusion like a human editor, keeping facts and fee tables accurate.`,
-        `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official university site shows these upcoming dates: ${officialDates.join(', ')} — use the real official date if it fits this admission cycle.` : 'If the article already has a valid upcoming date (>= ' + todayLabel + '), keep that real date.'} Only if a date in the content is in the past (earlier than ${todayLabel}) or missing, update it forward by 10-15 days (around ${futureLabel}), and update older years (2022-2025) to ${currentYear}. Ensure the intro paragraph, Latest Updates ${currentYear} bullet, and FAQ last-date answer all show the SAME consistent deadline date.`,
-        `5. SEO META: title & metaTitle <= 62 chars (no HTML entities like &#038;); metaDescription 138-155 chars with high CTR.`,
-        `6. KEYWORDS: Naturally weave these Google Search Console queries where relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
+        `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years 2022-2025 to ${currentYear} and strip HTML entities like &#038;).`,
+        `2. INTRO REWRITE (introHtml): Rewrite the opening 1-2 paragraphs cleanly in <p style="text-align: justify;">...</p> (refresh ~40-60 words naturally, keep facts/accreditation, include focusKeyword and the updated deadline date).`,
+        `3. SHORT & SIMPLE LATEST UPDATES (latestUpdateText): Return ONLY 1-2 short, plain sentences (NO HTML tags, NO long paragraph). Example: "VMOU has begun the admission process for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} academic session. Apply before the last date of ${futureLabel}*."`,
+        `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
+        `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
+        `6. KEYWORDS: Naturally weave relevant GSC queries: ${gscQueries.slice(0, 6).join(', ') || 'none'}.`,
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
         `Current Focus Keyword: ${item.focusKeyword || ''}`,
-        `Current Content: ${String(item.content || '').slice(0, 14000)}`
+        `Current Intro HTML: ${introSlice.slice(0, 1800)}`,
+        `Current Latest Updates HTML: ${(latestMatch?.[0] || '').slice(0, 800)}`
       ].join('\n');
 
       const aiHttp = new SafeApiHttpClient({ timeoutMs: 20000 });
@@ -323,7 +331,7 @@ export async function generateAiPostOptimization({
         body: {
           model: cfg.model,
           temperature: 0.3,
-          max_tokens: 6000,
+          max_tokens: 1800,
           ...(cfg.provider === 'groq' || cfg.provider === 'openai' ? { response_format: { type: 'json_object' } } : {}),
           messages: [
             { role: 'system', content: 'You output strict valid JSON only without markdown fences.' },
@@ -337,14 +345,40 @@ export async function generateAiPostOptimization({
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
-        if (parsed.title && parsed.content) {
+        if (parsed.title && parsed.introHtml) {
+          let mergedContent = rawHtml;
+          const cleanIntro = ensureJustifiedParagraphs(String(parsed.introHtml).trim());
+          if (firstHeadingIdx > 0) {
+            mergedContent = `${cleanIntro}\n${rawHtml.slice(firstHeadingIdx)}`;
+          } else {
+            mergedContent = `${cleanIntro}\n${rawHtml}`;
+          }
+          if (parsed.latestUpdateText) {
+            const shortUpdate = String(parsed.latestUpdateText).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            const sourceLink = sourceHref ? ` <b><font color="#2563eb"><a href="${sourceHref}" target="_blank" rel="noopener noreferrer">Source</a></font></b>` : '';
+            const topicPrefix = String(item.focusKeyword || parsed.title || '').replace(/\s+20\d{2}.*$/, '').trim() || 'Admission';
+            const latestBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${shortUpdate}${sourceLink}</p></li></ul>`;
+            if (latestRx.test(mergedContent)) {
+              mergedContent = mergedContent.replace(latestRx, latestBlock);
+            } else {
+              const firstH = mergedContent.search(/<h[23][^>]*>/i);
+              mergedContent = firstH > 0
+                ? `${mergedContent.slice(0, firstH)}${latestBlock}\n${mergedContent.slice(firstH)}`
+                : `${cleanIntro}\n${latestBlock}\n${rawHtml}`;
+            }
+          }
+          const origTitle = String(item.title || '').replace(/&#038;/g, '&').trim();
+          const aiTitle = String(parsed.title || origTitle).replace(/&#038;/g, '&').trim();
+          const finalTitle = origTitle.length >= 40 && origTitle.length <= 70
+            ? refreshOutdatedContentDates(origTitle, now)
+            : refreshOutdatedContentDates(aiTitle, now);
           optimized = {
-            title: refreshOutdatedContentDates(String(parsed.title).trim(), now),
-            metaTitle: refreshOutdatedContentDates(String(parsed.metaTitle || parsed.title).trim(), now),
+            title: finalTitle,
+            metaTitle: refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now),
             metaDescription: refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now),
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(refreshOutdatedContentDates(String(parsed.content).trim(), now)),
-            summary: String(parsed.summary || `Optimized with ${cfg.provider}`).trim()
+            content: ensureJustifiedParagraphs(refreshOutdatedContentDates(mergedContent, now)),
+            summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
           usedAi = true;
         }

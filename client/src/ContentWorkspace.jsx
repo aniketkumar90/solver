@@ -102,31 +102,73 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   }
 
   function computeEditorSeo(post){
-    if(!post)return{score:0,words:0,readMin:1,density:'0.00',grade:'Grade C',level:'Needs Work',checks:[]};
+    if(!post)return{score:0,words:0,readMin:1,density:'0.00',grade:'Grade D',level:'Poor',checks:[]};
     const t=String(post.title||'').trim();
-    const md=String(post.metaDescription||'').trim();
-    const kw=String(post.focusKeyword||'').trim();
+    const mt=String(post.metaTitle||t).trim();
+    const md=String(post.metaDescription||post.excerpt||'').trim();
+    const kw=String(post.focusKeyword||'').trim().toLowerCase();
+    const slug=String(post.slug||'').trim().toLowerCase();
     const html=String(post.content||'');
-    const plain=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-    const words=plain?plain.split(' ').length:0;
+    const plain=html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi,'').replace(/<script[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#038;|&amp;/g,' ').replace(/\s+/g,' ').trim();
+    const words=plain?plain.split(/\s+/).filter(Boolean).length:0;
     const readMin=Math.max(1,Math.ceil(words/200));
-    const kwCount=kw&&plain?(plain.toLowerCase().match(new RegExp(kw.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length:0;
-    const density=words>0?((kwCount*Math.max(1,kw.split(/\s+/).length)/words)*100).toFixed(2):'0.00';
-    const checks=[
-      ['Title 20–65 chars',t.length>=20&&t.length<=65],
-      ['Meta description 70–160 chars',md.length>=70&&md.length<=160],
-      ['Focus keyword set',Boolean(kw)],
-      ['Focus keyword in title',Boolean(kw)&&t.toLowerCase().includes(kw.toLowerCase())],
-      ['600+ words',words>=600],
-      ['Has H2/H3 headings',/<h[23][^>]*>/i.test(html)],
-      ['Has internal/external link',/<a\s+href=/i.test(html)],
-      ['Current 2026 dates',!/\b(2022|2023|2024|2025)\b/.test(`${t} ${md} ${plain}`)]
-    ];
-    const passed=checks.filter(c=>c[1]).length;
-    const score=Math.round((passed/checks.length)*100);
-    const grade=score>=85?'Grade A+':score>=70?'Grade A':score>=50?'Grade B':'Grade C';
-    const level=score>=80?'Excellent':score>=60?'Good':'Needs Work';
-    return{score,words,readMin,density,grade,level,checks};
+    const kwTokens=kw?kw.split(/\s+/).filter(w=>w.length>2):[];
+    let kwCount=0;
+    if(kw&&plain){try{kwCount=(plain.toLowerCase().match(new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'))||[]).length;}catch{kwCount=0;}}
+    const density=words>0?((kwCount*(kwTokens.length||1)/words)*100).toFixed(2):'0.00';
+    const dNum=Number(density);
+    let score=0;
+    const checks=[];
+    const addCheck=(label,pts,maxPts,ok)=>{score+=pts;checks.push([label,ok]);};
+    // 1. Focus Keyword Defined (10)
+    addCheck('Focus Keyword Defined',kw.length>=3?10:0,10,kw.length>=3);
+    // 2. Focus Keyword in Title (15)
+    const tl=mt.toLowerCase();
+    const kwInTitle=Boolean(kw&&tl.includes(kw));
+    const kwTokInTitle=Boolean(kw&&kwTokens.length>1&&kwTokens.every(w=>tl.includes(w)));
+    addCheck('Focus Keyword in Title',kwInTitle?15:(kwTokInTitle?10:0),15,kwInTitle);
+    // 3. Keyword in Meta Description (10)
+    const dl=md.toLowerCase();
+    const kwInDesc=Boolean(kw&&dl.includes(kw));
+    const kwTokInDesc=Boolean(kw&&kwTokens.length>1&&kwTokens.every(w=>dl.includes(w)));
+    addCheck('Keyword in Meta Description',kwInDesc?10:(kwTokInDesc?6:0),10,kwInDesc);
+    // 4. Keyword in URL Slug (10)
+    const cKw=kw.replace(/[^a-z0-9]/g,'');
+    const cSlug=slug.replace(/[^a-z0-9]/g,'');
+    const kwInSlug=Boolean(kw&&slug&&(cSlug.includes(cKw)||(kwTokens.length>0&&kwTokens.every(w=>slug.includes(w.replace(/[^a-z0-9]/g,''))))));
+    addCheck('Keyword in URL Slug',kwInSlug?10:(slug?4:0),10,kwInSlug);
+    // 5. Keyword in Introduction (10)
+    const intro=plain.slice(0,800).toLowerCase();
+    const kwInIntro=Boolean(kw&&intro.includes(kw));
+    const kwTokInIntro=Boolean(kw&&kwTokens.length>1&&kwTokens.every(w=>intro.includes(w)));
+    addCheck('Keyword in Introduction',kwInIntro?10:(kwTokInIntro?6:0),10,kwInIntro);
+    // 6. Keyword Density & Frequency (10)
+    const kwDensOk=kwCount>=3&&dNum<=3.5;
+    addCheck('Keyword Density & Frequency',kwDensOk?10:(kwCount>=1?6:0),10,kwDensOk);
+    // 7. SEO Title Length (10) - Ideal 40-70
+    const tLenOk=mt.length>=40&&mt.length<=70;
+    addCheck('SEO Title Length (40–70)',tLenOk?10:(mt.length>=25&&mt.length<=85?5:0),10,tLenOk);
+    // 8. Meta Description Length (10) - Ideal 120-165
+    const dLenOk=md.length>=120&&md.length<=165;
+    addCheck('Meta Description Length (120–165)',dLenOk?10:(md.length>=80&&md.length<=220?6:(md.length>0?2:0)),10,dLenOk);
+    // 9. Content Depth & Word Count (10)
+    const wcOk=words>=600;
+    addCheck('Content Depth (600–1000+ words)',words>=1000?10:(words>=600?8:(words>=300?4:0)),10,wcOk);
+    // 10. Heading Hierarchy H2 & H3 (5)
+    const hasH2=/<h2[^>]*>/i.test(html);
+    const hasH3=/<h3[^>]*>/i.test(html);
+    addCheck('Heading Hierarchy (H2 & H3)',hasH2&&hasH3?5:(hasH2||hasH3?3:0),5,hasH2&&hasH3);
+    // 11. Featured Image & Alt Text (5)
+    const hasImg=Boolean(post.featuredImageUrl);
+    const alt=String(post.imageAlt||'').trim().toLowerCase();
+    const hasAlt=alt.length>=3;
+    const imgPts=hasImg&&kw&&hasAlt&&alt.includes(kw)?5:(hasImg&&hasAlt?4:(hasImg||hasAlt?2:0));
+    addCheck('Featured Image & Alt Text',imgPts,5,hasImg&&hasAlt);
+
+    const finalScore=Math.max(0,Math.min(100,Math.round(score)));
+    const grade=finalScore>=80?'Grade A+':finalScore>=65?'Grade A':finalScore>=45?'Grade B':'Grade D';
+    const level=finalScore>=80?'Excellent':finalScore>=65?'Good':finalScore>=45?'Moderate':'Poor';
+    return{score:finalScore,words,readMin,density,grade,level,checks};
   }
 
   async function openPostEditor(item){
