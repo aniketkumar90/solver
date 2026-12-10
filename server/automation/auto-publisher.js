@@ -82,19 +82,35 @@ export async function runAutoPublishForWebsite({
     contentType: 'posts'
   });
 
+  const recentOps = await ContentOperation.find({
+    owner,
+    websiteId,
+    status: 'succeeded'
+  }).sort({ completedAt: -1 }).lean();
+
+  const lastSolverOpByRemoteId = new Map();
+  for (const op of recentOps) {
+    const rid = String(op.remoteId || '');
+    if (!rid || lastSolverOpByRemoteId.has(rid)) continue;
+    const opTime = new Date(op.completedAt || op.updatedAt || op.createdAt || 0).getTime() || 0;
+    if (opTime > 0) lastSolverOpByRemoteId.set(rid, opTime);
+  }
+
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  const byOldest = (a, b) => {
-    const ta = new Date(a.updatedDate || a.publishDate || 0).getTime() || 0;
-    const tb = new Date(b.updatedDate || b.publishDate || 0).getTime() || 0;
-    return ta - tb;
+  const effectiveUpdatedTime = (item) => {
+    const remoteTime = new Date(item.updatedDate || item.publishDate || 0).getTime() || 0;
+    const solverTime = lastSolverOpByRemoteId.get(String(item.remoteId || '')) || 0;
+    return Math.max(remoteTime, solverTime);
   };
+
+  const byOldest = (a, b) => effectiveUpdatedTime(a) - effectiveUpdatedTime(b);
 
   const publishedToRefresh = allItems
     .filter(x => String(x.status || '').toLowerCase() === 'published')
     .filter(x => {
-      const t = new Date(x.updatedDate || x.publishDate || 0).getTime();
+      const t = effectiveUpdatedTime(x);
       return !t || t < todayStart.getTime();
     })
     .sort(byOldest)
