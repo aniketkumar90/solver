@@ -588,26 +588,42 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                 <div className="post-seo-bottom-card">
                   <div className="post-seo-bottom-head">
                     <div>
-                      <h4>SEO &amp; Metadata Settings</h4>
+                      <h4>🎯 SEO &amp; Metadata Settings</h4>
                       <small>Optimize search engine rankings, Google SERP snippet, and keywords</small>
                     </div>
                     <span className="status connected">{seo.score}/100 · {seo.grade}</span>
                   </div>
-                  <div className="post-serp-preview">
-                    <small>Google Search Preview</small>
-                    <b>{editorPost.metaTitle||editorPost.title||'Untitled Post'}</b>
-                    <span>https://dleducationconnect.in › blog › {editorPost.slug}</span>
-                    <p>{editorPost.metaDescription||editorPost.excerpt||'Add a compelling meta description for Google search results.'}</p>
-                  </div>
-                  <div className="post-editor-meta-row">
-                    <label>Focus Keyword<input value={editorPost.focusKeyword} onChange={e=>setEditorPost({...editorPost,focusKeyword:e.target.value})}/></label>
+                  <div className="post-seo-bottom-body">
+                    <div className="post-serp-preview">
+                      <div className="post-serp-top">
+                        <small className="post-serp-badge">Google Search Preview</small>
+                        <span>https://dleducationconnect.in › blog › {editorPost.slug||'your-post-url'}</span>
+                      </div>
+                      <b>{editorPost.metaTitle||editorPost.title||'Your SEO Meta Title Will Appear Here'}</b>
+                      <p>{editorPost.metaDescription||editorPost.excerpt||'Your meta description will appear here in Google search results.'}</p>
+                    </div>
+                    <div className="post-editor-meta-row">
+                      <label>
+                        <span>Focus Keyword <small className="post-field-tip">(Primary keyword to rank for)</small></span>
+                        <input value={editorPost.focusKeyword} placeholder="e.g. VMOU Distance Education" onChange={e=>setEditorPost({...editorPost,focusKeyword:e.target.value})}/>
+                      </label>
+                      <label>
+                        <span>Slug / URL <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,slug:autoGenerateSlug(editorPost.title)})}>⚡ Auto Generate</button></span>
+                        <div className="post-slug-wrap">
+                          <span className="post-slug-prefix">/blog/</span>
+                          <input value={editorPost.slug} onChange={e=>setEditorPost({...editorPost,slug:e.target.value})}/>
+                        </div>
+                      </label>
+                    </div>
                     <label>
-                      <span>Slug / URL <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,slug:autoGenerateSlug(editorPost.title)})}>⚡ Auto Generate</button></span>
-                      <input value={editorPost.slug} onChange={e=>setEditorPost({...editorPost,slug:e.target.value})}/>
+                      <span>Meta Title <small style={{color:editorPost.metaTitle.length>65?'#dc2626':editorPost.metaTitle.length>=40?'#16a34a':'#64748b'}}>{editorPost.metaTitle.length} / 70 characters {editorPost.metaTitle.length>=40&&editorPost.metaTitle.length<=65?'✅ Good':''}</small></span>
+                      <input value={editorPost.metaTitle} onChange={e=>setEditorPost({...editorPost,metaTitle:e.target.value})}/>
+                    </label>
+                    <label>
+                      <span>Meta Description <small style={{color:editorPost.metaDescription.length>165?'#dc2626':editorPost.metaDescription.length>=100?'#16a34a':'#64748b'}}>{editorPost.metaDescription.length} / 200 characters {editorPost.metaDescription.length>=120&&editorPost.metaDescription.length<=160?'✅ Ideal':''}</small></span>
+                      <textarea rows="2" value={editorPost.metaDescription} onChange={e=>setEditorPost({...editorPost,metaDescription:e.target.value})}/>
                     </label>
                   </div>
-                  <label>Meta Title ({editorPost.metaTitle.length}/65)<input value={editorPost.metaTitle} onChange={e=>setEditorPost({...editorPost,metaTitle:e.target.value})}/></label>
-                  <label>Meta Description ({editorPost.metaDescription.length}/160)<textarea rows="2" value={editorPost.metaDescription} onChange={e=>setEditorPost({...editorPost,metaDescription:e.target.value})}/></label>
                 </div>
               </div>
             );
