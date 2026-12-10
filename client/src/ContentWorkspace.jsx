@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {Fragment,useEffect,useState} from 'react';
 import {api} from './api.js';
 
 export default function ContentWorkspace({websiteId,readOnly=false}){
@@ -27,6 +27,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
   const [editorMode,setEditorMode]=useState('visual');
   const [findText,setFindText]=useState('');
   const [replaceText,setReplaceText]=useState('');
+  const [expandedProposalId,setExpandedProposalId]=useState('');
 
   const selected=connections.find(c=>c.integrationId===selectedId)||null;
 
@@ -543,23 +544,49 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
           {proposals.length?(
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Proposal</th><th>Action</th><th>Diff (before → after)</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Post / Proposal</th><th>Changed At</th><th>Details</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                   {proposals.map(p=>(
-                    <tr key={p.proposalId}>
-                      <td>{p.remoteContentType} {p.remoteId||'(new draft)'}</td>
-                      <td>{p.action}</td>
-                      <td>{(p.diffSummary||[]).map(d=>`${d.field}: ${String(d.before??'—').slice(0,40)} → ${String(d.after??'—').slice(0,40)}`).join(' | ')||'—'}</td>
-                      <td>{p.status}</td>
-                      <td>
-                        {!readOnly&&(
-                          <div className="panel-actions">
-                            {p.status==='pending_approval'&&<><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>{setEditingProposalId(p.proposalId);setEditTitle(p.proposedFields?.title||'');setEditContent(p.proposedFields?.content||'');}}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>approveProposal(p)}>Approve</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
-                            {p.status==='approved'&&<><button className="btn btn-small btn-dark" disabled={busy} onClick={()=>applyProposal(p)}>Apply</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
+                    <Fragment key={p.proposalId}>
+                      <tr>
+                        <td>
+                          <b>{p.proposedFields?.title||p.beforeSnapshot?.title||p.remoteId||'(new draft)'}</b>
+                          <small className="cell-sub">{p.action} · {p.remoteId||'new'}</small>
+                        </td>
+                        <td><small>{p.createdAt?new Date(p.createdAt).toLocaleString():'—'}</small></td>
+                        <td>
+                          <button type="button" className="btn btn-small btn-outline" onClick={()=>setExpandedProposalId(cur=>cur===p.proposalId?'':p.proposalId)}>
+                            {expandedProposalId===p.proposalId?'Hide details':`View details (${(p.diffSummary||[]).length})`}
+                          </button>
+                        </td>
+                        <td><span className={`status ${p.status==='applied'?'connected':p.status==='rejected'?'failed':'pending'}`}>{p.status}</span></td>
+                        <td>
+                          {!readOnly&&(
+                            <div className="panel-actions">
+                              {p.status==='pending_approval'&&<><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>{setEditingProposalId(p.proposalId);setEditTitle(p.proposedFields?.title||'');setEditContent(p.proposedFields?.content||'');}}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>approveProposal(p)}>Approve</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
+                              {p.status==='approved'&&<><button className="btn btn-small btn-dark" disabled={busy} onClick={()=>applyProposal(p)}>Apply</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                      {expandedProposalId===p.proposalId&&(
+                        <tr key={`${p.proposalId}-diff`} style={{background:'#f8fafc'}}>
+                          <td colSpan="5" style={{padding:'12px 16px'}}>
+                            {(p.diffSummary||[]).length?(
+                              <div style={{display:'grid',gap:'8px'}}>
+                                {(p.diffSummary||[]).map((d,idx)=>(
+                                  <div key={idx} style={{padding:'8px 10px',background:'#fff',border:'1px solid #e2e8f0',borderRadius:'8px',fontSize:'12px'}}>
+                                    <b>{d.field}</b>
+                                    <div style={{marginTop:'4px',color:'#64748b'}}><b>Before:</b> {String(d.before??'—').slice(0,220)}</div>
+                                    <div style={{marginTop:'2px',color:'#0f172a'}}><b>After:</b> {String(d.after??'—').slice(0,220)}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            ):<small>No field changes recorded.</small>}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
