@@ -175,6 +175,19 @@ function deterministicOptimizePost(item, gscQueries = []) {
   }
 
   let content = ensureJustifiedParagraphs(refreshOutdatedContentDates(String(item.content || ''), now));
+  const latestRx = /(<h[23][^>]*>[\s\S]*?Latest\s+Updates?[\s\S]*?<\/h[23]>\s*(?:<ul[^>]*>[\s\S]*?<\/ul>|<p[^>]*>[\s\S]*?<\/p>)?)/i;
+  const detLatest = content.match(latestRx);
+  if (detLatest && detLatest[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length > 220) {
+    const srcM = detLatest[0].match(/href=["'](https?:\/\/[^"']+)["']/i);
+    const srcHtml = srcM ? ` <b><font color="#2563eb"><a href="${srcM[1]}" target="_blank" rel="noopener noreferrer">Source</a></font></b>` : '';
+    const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+    const fallbackDate = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
+    const existingDateM = detLatest[0].match(/\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d{2}\*?/i);
+    const deadlineLabel = existingDateM ? existingDateM[0].replace(/\*$/, '') : fallbackDate;
+    const topicPrefix = focusKeyword.replace(/\s+20\d{2}.*$/, '').trim() || 'Admission';
+    const simpleBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${topicPrefix} admission process has started. Eligible candidates can register before the last date of ${deadlineLabel}*.${srcHtml}</p></li></ul>`;
+    content = content.replace(latestRx, simpleBlock);
+  }
 
   return {
     title,
@@ -341,13 +354,18 @@ export async function generateAiPostOptimization({
         readOnly: false
       });
 
+      if (res.status < 200 || res.status >= 300) {
+        const errMsg = res.json?.error?.message || String(res.body || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 180) || `HTTP ${res.status}`;
+        throw new Error(`HTTP ${res.status}: ${errMsg}`);
+      }
       const rawText = res.json?.choices?.[0]?.message?.content || '';
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
-        if (parsed.title && parsed.introHtml) {
+        const aiIntro = parsed.introHtml || parsed.intro || '';
+        if (parsed.title && aiIntro) {
           let mergedContent = rawHtml;
-          const cleanIntro = ensureJustifiedParagraphs(String(parsed.introHtml).trim());
+          const cleanIntro = ensureJustifiedParagraphs(String(aiIntro).trim());
           if (firstHeadingIdx > 0) {
             mergedContent = `${cleanIntro}\n${rawHtml.slice(firstHeadingIdx)}`;
           } else {
@@ -381,7 +399,11 @@ export async function generateAiPostOptimization({
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
           usedAi = true;
+        } else {
+          aiWarning = `AI provider (${cfg.provider}) returned incomplete JSON (missing title/introHtml); used deterministic SEO optimizer instead.`;
         }
+      } else {
+        aiWarning = `AI provider (${cfg.provider}) returned non-JSON response; used deterministic SEO optimizer instead.`;
       }
     } catch (err) {
       aiWarning = `AI provider (${cfg.provider}) failed (${err.message}); used deterministic SEO optimizer instead.`;
