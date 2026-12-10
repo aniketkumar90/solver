@@ -413,6 +413,7 @@ export async function generateAiPostOptimization({
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
         `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending student questions not already covered in the article (e.g., assignment, practical, student portal, scholarship, or exam validity). Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
         internalLinks.length ? `7. INTERNAL LINKING: Where natural in introHtml or newFaqItems, mention 1-2 related topics from our published blog catalog (${internalLinks.slice(0, 8).map(l => l.focusKeyword || l.title).join(', ')}) so internal links can be attached.` : '',
+        `8. 100% PLAGIARISM-FREE ORIGINAL WRITING: Write all new/updated text (introHtml, latestUpdateText, newFaqItems, metaDescription) in completely fresh, original human sentences from scratch. NEVER copy-paste sentences verbatim from the existing intro, university brochures, or external sites.`,
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
@@ -433,7 +434,7 @@ export async function generateAiPostOptimization({
         },
         body: {
           model: modelName,
-          temperature: 0.55,
+          temperature: 0.65,
           max_tokens: 1800,
           ...(cfg.provider === 'groq' || cfg.provider === 'openai' ? { response_format: { type: 'json_object' } } : {}),
           messages: [
