@@ -216,8 +216,8 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .post-editor-checks{display:flex;gap:6px;flex-wrap:wrap}
 .post-editor-grid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px;padding:18px}
 .post-editor-main{display:grid;gap:12px;min-width:0}
-.post-editor-main label,.post-editor-side label{display:grid;gap:6px;font-size:12px;font-weight:600;color:#334155}
-.post-editor-main input,.post-editor-main textarea,.post-editor-side input,.post-editor-side select{width:100%;padding:9px 11px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff}
+.post-editor-main label,.post-editor-side label,.post-seo-bottom-card label{display:grid;gap:6px;font-size:12px;font-weight:600;color:#334155}
+.post-editor-main input,.post-editor-main textarea,.post-editor-side input,.post-editor-side select,.post-seo-bottom-card input,.post-seo-bottom-card textarea{width:100%;padding:9px 11px;border:1px solid #d9deea;border-radius:9px;font-size:13px;background:#fff}
 .post-editor-meta-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .post-find-replace{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px}
 .post-editor-content-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}
@@ -239,7 +239,7 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .post-html-textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .post-editor-side{border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#fafbfd;display:grid;gap:12px;align-self:start}
 .post-editor-side h4{margin:0;font-size:14px;color:#0f172a}
-.post-editor-side label span{display:flex;justify-content:space-between;align-items:center}
+.post-editor-side label span,.post-seo-bottom-card label span{display:flex;justify-content:space-between;align-items:center}
 .link-btn{background:none;border:0;color:#f04f16;font-size:11.5px;font-weight:700;padding:0}
 .post-editor-save-actions{display:grid;gap:8px;margin-top:6px}
 .post-seo-progress{width:100%;height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden}
@@ -268,7 +268,7 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .post-img-card h4{margin:0;font-size:13.5px}
 .post-featured-thumb{width:100%;max-height:150px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0}
 .post-featured-empty{padding:20px;border:1px dashed #cbd5e1;border-radius:8px;text-align:center;color:#94a3b8;font-size:12px}
-.post-seo-bottom-card{margin-top:18px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;display:grid;gap:12px}
+.post-seo-bottom-card{margin:0 18px 18px;padding:18px;border:1px solid #e2e8f0;border-radius:12px;background:#fafbfd;display:grid;gap:12px}
 .post-seo-bottom-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #f1f5f9;padding-bottom:10px}
 .post-seo-bottom-head h4{margin:0;font-size:15px}
 .post-seo-bottom-head small{color:#64748b;font-size:12px}
