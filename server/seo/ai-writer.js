@@ -291,7 +291,7 @@ export async function generateAiPostOptimization({
       const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
       const bp = detectBlogBlueprint(item);
       const rawHtml = String(item.content || '');
-      const latestRx = /(<h[23][^>]*>[\s\S]*?Latest Updates[\s\S]*?<\/h[23]>\s*(?:<ul[^>]*>[\s\S]*?<\/ul>|<p[^>]*>[\s\S]*?<\/p>)?)/i;
+      const latestRx = /(<h[23][^>]*>[\s\S]*?Latest\s+Updates?[\s\S]*?<\/h[23]>\s*(?:<ul[^>]*>[\s\S]*?<\/ul>|<p[^>]*>[\s\S]*?<\/p>)?)/i;
       const latestMatch = rawHtml.match(latestRx);
       const firstHeadingIdx = rawHtml.search(/<h[23][^>]*>/i);
       const introSlice = firstHeadingIdx > 0 ? rawHtml.slice(0, firstHeadingIdx) : rawHtml.slice(0, 1400);
@@ -306,7 +306,7 @@ export async function generateAiPostOptimization({
         `Strict Rules:`,
         `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years 2022-2025 to ${currentYear} and strip HTML entities like &#038;).`,
         `2. INTRO REWRITE (introHtml): Rewrite the opening 1-2 paragraphs cleanly in <p style="text-align: justify;">...</p> (refresh ~40-60 words naturally, keep facts/accreditation, include focusKeyword and the updated deadline date).`,
-        `3. SHORT & SIMPLE LATEST UPDATES (latestUpdateText): Return ONLY 1-2 short, plain sentences (NO HTML tags, NO long paragraph). Example: "VMOU has begun the admission process for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} academic session. Apply before the last date of ${futureLabel}*."`,
+        `3. SHORT & SIMPLE LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Match this exact simple style: "VMOU admission process has started. Eligible candidates can register before the last date of ${futureLabel}*."`,
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
         `6. KEYWORDS: Naturally weave relevant GSC queries: ${gscQueries.slice(0, 6).join(', ') || 'none'}.`,

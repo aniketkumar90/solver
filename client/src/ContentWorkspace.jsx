@@ -335,17 +335,23 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
     }finally{setBusy(false);}
   }
 
-  async function approveProposal(prop){
+  async function approveProposal(prop, applyNow=false){
     if(!selected)return;
     setBusy(true);setError('');setNotice('');
     try{
       const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
       const body=prop.requiresPublicationConfirmation?{confirmAction:prop.action,snapshotHash:prop.snapshotHash}:{};
       await api.post(`${base}/proposals/${prop.proposalId}/approve`,body);
-      setNotice('Proposal approved. Click Apply to execute and verify.');
+      if(applyNow){
+        await api.post(`${base}/proposals/${prop.proposalId}/apply`,{idempotencyKey:`apply:${prop.proposalId}`});
+        setNotice(`Approved & applied to website (${prop.action==='publish'?'Published live':'Updated'}).`);
+        if(items.length>0)await loadContent(selected);
+      }else{
+        setNotice('Proposal approved. Click Apply to execute and verify.');
+      }
       await loadWorkspace(selected);
     }catch(e){
-      setError(e.response?.data?.error||'Approval failed.');
+      setError(e.response?.data?.error||(applyNow?'Approve & Apply failed.':'Approval failed.'));
     }finally{setBusy(false);}
   }
 
@@ -387,6 +393,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       const base=`/websites/${websiteId}/environments/${selected.environmentId}/connections/${selected.integrationId}`;
       await api.post(`${base}/proposals/${prop.proposalId}/apply`,{idempotencyKey:`apply:${prop.proposalId}`});
       setNotice('Approved change applied and verified.');
+      if(items.length>0)await loadContent(selected);
       await loadWorkspace(selected);
     }catch(e){
       setError(e.response?.data?.error||'Apply failed.');
@@ -799,7 +806,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                         <td>
                           {!readOnly&&(
                             <div className="panel-actions">
-                              {p.status==='pending_approval'&&<><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>{setEditingProposalId(p.proposalId);setEditTitle(p.proposedFields?.title||'');setEditContent(p.proposedFields?.content||'');}}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>approveProposal(p)}>Approve</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
+                              {p.status==='pending_approval'&&<><button className="btn btn-small btn-primary" disabled={busy} onClick={()=>approveProposal(p,true)}>{p.action==='publish'?'Approve & Publish':'Approve & Apply'}</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>{setEditingProposalId(p.proposalId);setEditTitle(p.proposedFields?.title||'');setEditContent(p.proposedFields?.content||'');}}>Edit</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>approveProposal(p,false)}>Approve Only</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
                               {p.status==='approved'&&<><button className="btn btn-small btn-dark" disabled={busy} onClick={()=>applyProposal(p)}>Apply</button><button className="btn btn-small btn-outline" disabled={busy} onClick={()=>rejectProposal(p)}>Reject</button></>}
                             </div>
                           )}
