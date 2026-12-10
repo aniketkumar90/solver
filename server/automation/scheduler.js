@@ -19,6 +19,7 @@ import { analyzePage, assignDuplicateIssues, scoreIssues } from '../seo/analyzer
 import { summarizeCoverage } from '../seo/summary.js';
 import { buildDeterministicSeoFix } from '../seo/optimizer.js';
 import { computeFieldDiff, computeSnapshotHash } from '../integrations/website-connectors/adapters/proposal-helpers.js';
+import { runAutoPublishForWebsite } from './auto-publisher.js';
 import { resolveActiveCredentialSecret, updateWebsiteCredential } from '../integrations/website-connectors/credential-service.js';
 import { SafeApiHttpClient } from '../integrations/website-connectors/security/safe-api-http.js';
 import { getGoogleOAuthConfig, refreshGoogleToken } from '../integrations/google/google-oauth.js';
@@ -177,6 +178,15 @@ export async function claimDueAutomationJob(jobId = null, now = new Date()) {
 async function runTaskLogic(job, website) {
   const taskType = job.taskType || 'seo_proposals';
   const scope = { owner: job.owner, websiteId: job.websiteId };
+
+  if (taskType === 'auto_publish') {
+    return runAutoPublishForWebsite({
+      owner: job.owner,
+      websiteId: job.websiteId,
+      dailyUpdateLimit: job.config?.dailyUpdateLimit ?? 10,
+      dailyDraftPublishLimit: job.config?.dailyDraftPublishLimit ?? 5
+    });
+  }
 
   if (taskType === 'seo_proposals') {
     const recs = await SeoRecommendation.find({ ...scope, status: 'open' }).limit(5).lean();

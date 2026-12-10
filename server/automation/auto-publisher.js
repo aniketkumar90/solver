@@ -1,0 +1,220 @@
+import { randomUUID } from 'node:crypto';
+import {
+  ContentOperation,
+  GscMetric,
+  SystemLog,
+  WebsiteCredential,
+  WebsiteIntegration
+} from '../models/index.js';
+import { ConnectorManager } from '../integrations/website-connectors/connector-manager/index.js';
+import { resolveActiveCredentialSecret } from '../integrations/website-connectors/credential-service.js';
+import { SafeApiHttpClient } from '../integrations/website-connectors/security/safe-api-http.js';
+import { generateAiPostOptimization } from '../seo/ai-writer.js';
+
+const connectorManager = new ConnectorManager();
+
+function makeSecretResolver(owner, websiteId, integration) {
+  return async () => {
+    if (integration.authMethod === 'none') return null;
+    const cred = await WebsiteCredential.findOne({
+      owner,
+      websiteId,
+      environmentId: integration.environmentId,
+      status: 'active',
+      ...(integration.integrationKey ? { integrationKey: integration.integrationKey } : {})
+    }).sort({ updatedAt: -1 }).lean();
+    if (!cred) return null;
+    return resolveActiveCredentialSecret({
+      owner,
+      websiteId,
+      environmentId: cred.environmentId,
+      integrationKey: cred.integrationKey,
+      keyName: cred.keyName
+    });
+  };
+}
+
+export async function runAutoPublishForWebsite({
+  owner,
+  websiteId,
+  dailyUpdateLimit = 10,
+  dailyDraftPublishLimit = 5,
+  httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
+}) {
+  const integration = await WebsiteIntegration.findOne({
+    owner,
+    websiteId,
+    status: { $in: ['connected', 'partial'] }
+  }).sort({ updatedAt: -1 }).lean();
+
+  if (!integration) {
+    return {
+      ok: false,
+      updatedPublishedCount: 0,
+      publishedDraftCount: 0,
+      processedCount: 0,
+      items: [],
+      summary: 'No active website connector integration found. Connect your website first.'
+    };
+  }
+
+  const adapter = connectorManager.forIntegration(integration.provider);
+  if (!adapter) {
+    return {
+      ok: false,
+      updatedPublishedCount: 0,
+      publishedDraftCount: 0,
+      processedCount: 0,
+      items: [],
+      summary: `Connector adapter for ${integration.provider} is unavailable.`
+    };
+  }
+
+  const secretResolver = makeSecretResolver(owner, websiteId, integration);
+  const allItems = await adapter.readContentList({
+    integration,
+    secretResolver,
+    httpClient,
+    contentType: 'posts'
+  });
+
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+
+  const byOldest = (a, b) => {
+    const ta = new Date(a.updatedDate || a.publishDate || 0).getTime() || 0;
+    const tb = new Date(b.updatedDate || b.publishDate || 0).getTime() || 0;
+    return ta - tb;
+  };
+
+  const publishedToRefresh = allItems
+    .filter(x => String(x.status || '').toLowerCase() === 'published')
+    .filter(x => {
+      const t = new Date(x.updatedDate || x.publishDate || 0).getTime();
+      return !t || t < todayStart.getTime();
+    })
+    .sort(byOldest)
+    .slice(0, Math.max(0, Number(dailyUpdateLimit) || 0));
+
+  const draftsToPublish = allItems
+    .filter(x => String(x.status || '').toLowerCase() === 'draft')
+    .sort(byOldest)
+    .slice(0, Math.max(0, Number(dailyDraftPublishLimit) || 0));
+
+  const queue = [
+    ...draftsToPublish.map(item => ({ item, kind: 'draft_publish' })),
+    ...publishedToRefresh.map(item => ({ item, kind: 'published_refresh' }))
+  ];
+
+  if (!queue.length) {
+    return {
+      ok: true,
+      updatedPublishedCount: 0,
+      publishedDraftCount: 0,
+      processedCount: 0,
+      items: [],
+      summary: 'All eligible published posts are already updated today and no pending drafts matched the quota.'
+    };
+  }
+
+  const gscRows = await GscMetric.find({
+    owner,
+    websiteId,
+    query: { $nin: ['', '__DAILY_TOTAL__'] }
+  }).sort({ impressions: -1 }).limit(10).lean();
+  const gscQueries = [...new Set(gscRows.map(x => x.query).filter(Boolean))];
+
+  const results = [];
+  let updatedPublishedCount = 0;
+  let publishedDraftCount = 0;
+
+  const batchSize = 3;
+  for (let i = 0; i < queue.length; i += batchSize) {
+    const batch = queue.slice(i, i + batchSize);
+    const settled = await Promise.all(batch.map(async ({ item, kind }) => {
+      try {
+        const detail = await adapter.readContentDetail({
+          integration,
+          secretResolver,
+          httpClient,
+          contentType: 'posts',
+          remoteId: item.remoteId
+        });
+        const fields = detail.fields || detail || {};
+        const aiResult = await generateAiPostOptimization({
+          item: fields,
+          gscQueries,
+          publish: true,
+          httpClient
+        });
+        const action = kind === 'draft_publish' ? 'publish' : 'update_seo_meta';
+        const applyRes = await adapter.applyApprovedChange({
+          integration,
+          secretResolver,
+          httpClient,
+          proposal: {
+            action,
+            remoteContentType: 'posts',
+            remoteId: item.remoteId,
+            proposedFields: aiResult.proposedFields
+          }
+        });
+        await ContentOperation.create({
+          operationId: `OP-${randomUUID()}`,
+          owner,
+          websiteId,
+          environmentId: integration.environmentId,
+          integrationId: integration.integrationId,
+          remoteContentType: 'posts',
+          remoteId: item.remoteId,
+          action,
+          status: 'applied',
+          appliedBy: owner,
+          remoteRevisionAfter: applyRes.remoteRevisionAfter || '',
+          verified: true
+        });
+        await SystemLog.create({
+          actor: owner,
+          action: 'content.auto_published',
+          targetType: 'ContentOperation',
+          targetId: item.remoteId,
+          details: {
+            websiteId,
+            kind,
+            title: aiResult.proposedFields.title,
+            aiProvider: aiResult.aiProvider
+          }
+        });
+        if (kind === 'draft_publish') publishedDraftCount++;
+        else updatedPublishedCount++;
+        return {
+          remoteId: item.remoteId,
+          title: aiResult.proposedFields.title || item.title,
+          slug: item.slug,
+          kind,
+          aiProvider: aiResult.aiProvider,
+          status: 'applied'
+        };
+      } catch (err) {
+        return {
+          remoteId: item.remoteId,
+          title: item.title,
+          slug: item.slug,
+          kind,
+          status: 'failed',
+          error: err.message || 'Auto-publish failed'
+        };
+      }
+    }));
+    results.push(...settled);
+  }
+
+  return {
+    ok: true,
+    updatedPublishedCount,
+    publishedDraftCount,
+    processedCount: updatedPublishedCount + publishedDraftCount,
+    items: results,
+    summary: `Auto-Publisher processed ${updatedPublishedCount + publishedDraftCount} posts (${publishedDraftCount} drafts published, ${updatedPublishedCount} published posts refreshed with today's date).`
+  };
+}

@@ -345,11 +345,15 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
       if(applyNow){
         await api.post(`${base}/proposals/${prop.proposalId}/apply`,{idempotencyKey:`apply:${prop.proposalId}`});
         setNotice(`Approved & applied to website (${prop.action==='publish'?'Published live':'Updated'}).`);
-        if(items.length>0)await loadContent(selected);
+        try{
+          if(items.length>0)await loadContent(selected);
+        }catch{/* non-blocking refresh */}
       }else{
         setNotice('Proposal approved. Click Apply to execute and verify.');
       }
-      await loadWorkspace(selected);
+      try{
+        await loadWorkspace(selected);
+      }catch{/* non-blocking refresh */}
     }catch(e){
       setError(e.response?.data?.error||(applyNow?'Approve & Apply failed.':'Approval failed.'));
     }finally{setBusy(false);}

@@ -18,31 +18,40 @@ import {
 import { allowRoles, authenticate } from '../middleware/auth.js';
 import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { computeNextExecution, executeAutomationJob, validateTimezone } from '../automation/scheduler.js';
+import { runAutoPublishForWebsite } from '../automation/auto-publisher.js';
 
 const router = Router();
 const writeRoles = allowRoles('website_manager', 'super_admin');
 
+const autoPublishConfigSchema = z.object({
+  dailyUpdateLimit: z.number().int().min(0).max(25).default(10),
+  dailyDraftPublishLimit: z.number().int().min(0).max(25).default(5),
+  autoApply: z.boolean().default(true)
+}).strict();
+
 const jobCreateSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  taskType: z.enum(['seo_audit', 'seo_proposals', 'analytics_sync', 'backup_check']).default('seo_proposals'),
+  taskType: z.enum(['seo_audit', 'seo_proposals', 'analytics_sync', 'backup_check', 'auto_publish']).default('seo_proposals'),
   frequency: z.enum(['manual', 'hourly', 'daily', 'weekly']).default('daily'),
   timezone: z.string().trim().min(1).max(64).default('UTC'),
   scheduleHour: z.number().int().min(0).max(23).default(9),
   scheduleMinute: z.number().int().min(0).max(59).default(0),
   scheduleWeekday: z.number().int().min(0).max(6).optional(),
   permitted: z.boolean().default(false),
+  config: autoPublishConfigSchema.optional(),
   details: z.string().trim().max(500).optional()
 }).strict();
 
 const jobUpdateSchema = z.object({
   status: z.enum(['scheduled', 'paused', 'disabled']).optional(),
-  taskType: z.enum(['seo_audit', 'seo_proposals', 'analytics_sync', 'backup_check']).optional(),
+  taskType: z.enum(['seo_audit', 'seo_proposals', 'analytics_sync', 'backup_check', 'auto_publish']).optional(),
   frequency: z.enum(['manual', 'hourly', 'daily', 'weekly']).optional(),
   timezone: z.string().trim().min(1).max(64).optional(),
   scheduleHour: z.number().int().min(0).max(23).optional(),
   scheduleMinute: z.number().int().min(0).max(59).optional(),
   scheduleWeekday: z.number().int().min(0).max(6).optional(),
   permitted: z.boolean().optional(),
+  config: autoPublishConfigSchema.optional(),
   details: z.string().trim().max(500).optional()
 }).strict();
 
@@ -221,6 +230,36 @@ router.get('/websites/:websiteId/quotas', authenticate, async (req, res, next) =
   }
 });
 
+router.post('/websites/:websiteId/auto-publish/run', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = autoPublishConfigSchema.partial().parse(req.body || {});
+    const savedJob = await AutomationJob.findOne({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      taskType: 'auto_publish'
+    }).sort({ updatedAt: -1 }).lean();
+    const dailyUpdateLimit = input.dailyUpdateLimit ?? savedJob?.config?.dailyUpdateLimit ?? 10;
+    const dailyDraftPublishLimit = input.dailyDraftPublishLimit ?? savedJob?.config?.dailyDraftPublishLimit ?? 5;
+    const result = await runAutoPublishForWebsite({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      dailyUpdateLimit,
+      dailyDraftPublishLimit
+    });
+    if (savedJob) {
+      await AutomationJob.updateOne(
+        { _id: savedJob._id },
+        { $set: { lastExecution: new Date(), lastResult: result } }
+      );
+    }
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/websites/:websiteId/automation-jobs', authenticate, async (req, res, next) => {
   try {
     const website = await resolveWebsite(req, res);
@@ -258,6 +297,7 @@ router.post('/websites/:websiteId/automation-jobs', authenticate, writeRoles, as
       nextExecution,
       status: input.permitted ? 'scheduled' : 'disabled',
       permitted: input.permitted,
+      config: input.config || undefined,
       details: input.details || ''
     });
     await SystemLog.create({
