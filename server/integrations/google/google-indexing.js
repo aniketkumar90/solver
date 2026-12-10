@@ -79,9 +79,9 @@ export async function requestCrawlAfterPublish({
                   owner,
                   websiteId,
                   environmentId: cred.environmentId,
-                  integrationKey: cred.integrationKey,
-                  keyName: cred.keyName,
-                  secretValue: token
+                  credentialId: cred.credentialId,
+                  value: token,
+                  actor: owner
                 }).catch(() => {});
                 res = await submitSitemap(token).catch(e => ({ status: e?.status || 500 }));
               }

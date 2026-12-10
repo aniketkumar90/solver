@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  Ga4Metric,
+  GscMetric,
   OAuthState,
   SystemLog,
   Website,
@@ -369,6 +371,12 @@ export function createGoogleIntegrationsRouter({
         { owner: scope.website.owner, websiteId: scope.website.websiteId, environmentId: scope.environmentId, integrationKey: 'google-oauth' },
         { $set: { status: 'revoked', revokedAt: new Date(), updatedBy: req.user._id } }
       );
+      if (GscMetric.db?.readyState === 1) {
+        await Promise.all([
+          GscMetric.deleteMany({ owner: scope.website.owner, websiteId: scope.website.websiteId }),
+          Ga4Metric.deleteMany({ owner: scope.website.owner, websiteId: scope.website.websiteId })
+        ]);
+      }
       res.json({ revoked: true, remoteRevoked: remote.remoteRevoked });
     } catch (error) {
       next(error);
