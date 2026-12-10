@@ -2,8 +2,8 @@ name: SOLVER Auto-Publish & Automation Worker
 
 on:
   schedule:
-    # Runs every 15 minutes to trigger due Auto-Publisher & automation jobs
-    - cron: '*/15 * * * *'
+    # Runs every 20 minutes to trigger due Auto-Publisher & automation jobs
+    - cron: '*/20 * * * *'
   workflow_dispatch:
 
 jobs:
