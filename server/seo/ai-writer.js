@@ -139,6 +139,9 @@ function ensureJustifiedParagraphs(html = '') {
     .replace(/<p(\s+[^>]*)?>/gi, (match, attrs = '') => {
       if (!attrs) return '<p style="text-align: justify;">';
       if (/style\s*=/i.test(attrs)) {
+        if (/text-align\s*:\s*(left|start)\b/i.test(attrs)) {
+          return match.replace(/text-align\s*:\s*(left|start)\b/i, 'text-align: justify');
+        }
         if (/text-align\s*:/i.test(attrs)) return match;
         return match.replace(/style\s*=\s*(["'])/i, 'style=$1text-align: justify; ');
       }
