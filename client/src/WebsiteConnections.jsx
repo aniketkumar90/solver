@@ -32,30 +32,93 @@ export default function WebsiteConnections({websiteId,readOnly=false}){
   const [notice,setNotice]=useState('');
   const [generatedToken,setGeneratedToken]=useState('');
   const [copiedCode,setCopiedCode]=useState(false);
+  const [techTab,setTechTab]=useState('express');
 
-  const CONNECTOR_SNIPPET = `// Express / Node.js SOLVER Connector (mount at app.use('/solver-connector/v1', solverRouter))
+  function getConnectorSnippet(tech){
+    const tok=generatedToken||'YOUR_GENERATED_TOKEN';
+    if(tech==='nextjs'){
+      return `// Next.js App Router: app/api/solver-connector/v1/[...slug]/route.js (Zero .env needed)
+import { NextResponse } from 'next/server';
+const TOKEN = '${tok}';
+
+function okAuth(req){ return (req.headers.get('authorization')||'').replace(/^Bearer\\s+/i,'') === TOKEN; }
+
+export async function GET(req, { params }) {
+  if (!okAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const path = (params?.slug || []).join('/');
+  if (path === 'identity') return NextResponse.json({ siteName: 'My Website', siteId: 'site-1', version: '1.0' });
+  if (path === 'pages') return NextResponse.json({ items: [] }); // Return posts from your DB
+  if (path === 'seo') return NextResponse.json({ ok: true, count: 0 });
+  return NextResponse.json({ item: { id: path.replace('pages/',''), title: '', status: 'published' } });
+}
+
+export async function PATCH(req, { params }) {
+  if (!okAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const body = await req.json();
+  return NextResponse.json({ item: { ...body, updatedAt: new Date().toISOString() } });
+}`;
+    }
+    if(tech==='python'){
+      return `# FastAPI (Python): mount at /solver-connector/v1 (Zero .env needed)
+from fastapi import APIRouter, Header, HTTPException
+from datetime import datetime
+
+router = APIRouter(prefix="/solver-connector/v1")
+TOKEN = "${tok}"
+
+def check_auth(authorization: str = Header(default="")):
+    if authorization.replace("Bearer ", "").strip() != TOKEN:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+@router.get("/identity")
+def identity(authorization: str = Header(default="")):
+    check_auth(authorization)
+    return {"siteName": "My Website", "siteId": "site-1", "version": "1.0"}
+
+@router.get("/pages")
+def list_pages(authorization: str = Header(default="")):
+    check_auth(authorization)
+    return {"items": []}  # Return posts from your DB
+
+@router.patch("/pages/{page_id}")
+def update_page(page_id: str, body: dict, authorization: str = Header(default="")):
+    check_auth(authorization)
+    return {"item": {"id": page_id, **body, "updatedAt": datetime.utcnow().isoformat()}}`;
+    }
+    if(tech==='php'){
+      return `<?php
+// PHP / Laravel / Custom PHP: /solver-connector/v1/index.php (Zero .env needed)
+header('Content-Type: application/json');
+$TOKEN = '${tok}';
+$auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+if (trim(preg_replace('/^Bearer\\s+/i', '', $auth)) !== $TOKEN) {
+  http_response_code(401); echo json_encode(['error' => 'Unauthorized']); exit;
+}
+$path = $_SERVER['PATH_INFO'] ?? '/identity';
+if ($path === '/identity') { echo json_encode(['siteName' => 'My Website', 'siteId' => 'site-1', 'version' => '1.0']); }
+elseif ($path === '/pages') { echo json_encode(['items' => []]); }
+elseif ($path === '/seo') { echo json_encode(['ok' => true, 'count' => 0]); }`;
+    }
+    return `// Node / Express: app.use('/api/solver-connector/v1', solverRouter) (Zero .env needed)
 import express from 'express';
 const router = express.Router();
+const TOKEN = '${tok}';
 
 router.use((req, res, next) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
-  if (!process.env.SOLVER_CONNECTOR_TOKEN || token !== process.env.SOLVER_CONNECTOR_TOKEN) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+  const provided = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '').trim();
+  if (provided !== TOKEN) return res.status(401).json({ error: 'Unauthorized' });
   next();
 });
 
 router.get('/identity', (req, res) => res.json({ siteName: 'My Website', siteId: 'site-1', version: '1.0' }));
-router.get('/pages', async (req, res) => {
-  // Return your blog posts/pages from MongoDB: { items: [{ id, title, slug, status, updatedAt }] }
-  res.json({ items: [] });
-});
-router.get('/pages/:id', async (req, res) => res.json({ item: { id: req.params.id, title: '', slug: '', status: 'published' } }));
+router.get('/pages', async (req, res) => res.json({ items: [] })); // Return posts from your DB
+router.get('/pages/:id', async (req, res) => res.json({ item: { id: req.params.id, title: '', status: 'published' } }));
 router.post('/pages', async (req, res) => res.status(201).json({ item: { id: Date.now().toString(), ...req.body, updatedAt: new Date().toISOString() } }));
 router.patch('/pages/:id', async (req, res) => res.json({ item: { id: req.params.id, ...req.body, updatedAt: new Date().toISOString() } }));
 router.get('/seo', async (req, res) => res.json({ ok: true, count: 0 }));
 
 export default router;`;
+  }
 
   async function generateAndSaveConnectorToken(){
     if(!environmentId)return;
@@ -223,30 +286,35 @@ export default router;`;
           )}
           {provider==='solver_connector'&&(
             <div className="panel" style={{gridColumn:'1 / -1',margin:'0.5rem 0',padding:'1rem',background:'#fffaf7',border:'1px solid #f4d8c8'}}>
-              <div className="panel-heading" style={{marginBottom:'0.5rem'}}>
+              <div className="panel-heading" style={{marginBottom:'0.6rem'}}>
                 <div>
-                  <strong style={{fontSize:'0.9rem'}}>Custom Website Connector Setup (Node / Express / Next.js)</strong>
-                  <p style={{margin:'0.2rem 0 0',fontSize:'0.82rem'}}>Generate a connector token (auto-saved to Credential Vault) and add these routes to your website backend.</p>
+                  <strong style={{fontSize:'0.95rem'}}>1-Step Universal Custom Website Connector (Zero .env needed)</strong>
+                  <p style={{margin:'0.25rem 0 0',fontSize:'0.82rem'}}>Click <b>Generate &amp; Save Token</b>, choose your backend stack below, and paste the ready-to-run snippet — the token is already embedded inside the code.</p>
                 </div>
                 <div className="panel-actions">
                   <button type="button" className="btn btn-small btn-dark" disabled={busy||!environmentId} onClick={generateAndSaveConnectorToken}>
                     Generate &amp; Save Token
                   </button>
-                  <button type="button" className="btn btn-small btn-outline" onClick={()=>{navigator.clipboard?.writeText(CONNECTOR_SNIPPET);setCopiedCode(true);setTimeout(()=>setCopiedCode(false),2000);}}>
-                    {copiedCode?'Copied Code!':'Copy Express Code'}
+                  <button type="button" className="btn btn-small btn-outline" onClick={()=>{navigator.clipboard?.writeText(getConnectorSnippet(techTab));setCopiedCode(true);setTimeout(()=>setCopiedCode(false),2000);}}>
+                    {copiedCode?'Copied Code!':'Copy Code'}
                   </button>
                 </div>
+              </div>
+              <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginBottom:'0.6rem'}}>
+                {[['express','Node / Express'],['nextjs','Next.js'],['python','Python (FastAPI)'],['php','PHP']].map(([id,label])=>(
+                  <button key={id} type="button" className={`btn btn-small ${techTab===id?'btn-dark':'btn-outline'}`} onClick={()=>setTechTab(id)}>{label}</button>
+                ))}
               </div>
               {generatedToken&&(
                 <div style={{marginBottom:'0.6rem',padding:'0.55rem 0.75rem',background:'#fff',border:'1px dashed #f04f16',borderRadius:'8px',fontSize:'0.82rem',display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
                   <div>
-                    <strong>SOLVER_CONNECTOR_TOKEN</strong> (copy now — stored encrypted in Vault):{' '}
+                    <strong>Token</strong> (encrypted in Vault &amp; embedded below):{' '}
                     <code style={{userSelect:'all',wordBreak:'break-all'}}>{generatedToken}</code>
                   </div>
                   <button type="button" className="btn btn-small btn-outline" onClick={e=>{const b=e.currentTarget;navigator.clipboard?.writeText(generatedToken);b.textContent='Copied!';setTimeout(()=>{b.textContent='Copy token';},1800);}}>Copy token</button>
                 </div>
               )}
-              <pre style={{margin:0,padding:'0.65rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'8px',fontSize:'0.74rem',overflowX:'auto',maxHeight:'200px'}}>{CONNECTOR_SNIPPET}</pre>
+              <pre style={{margin:0,padding:'0.7rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'8px',fontSize:'0.75rem',overflowX:'auto',maxHeight:'220px'}}>{getConnectorSnippet(techTab)}</pre>
             </div>
           )}
           <button className="btn btn-dark" disabled={busy||!environmentId}>{busy?'Saving…':'Add provider connection'}</button>
