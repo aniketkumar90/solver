@@ -134,6 +134,18 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
   return out;
 }
 
+function ensureJustifiedParagraphs(html = '') {
+  return String(html || '')
+    .replace(/<p(\s+[^>]*)?>/gi, (match, attrs = '') => {
+      if (!attrs) return '<p style="text-align: justify;">';
+      if (/style\s*=/i.test(attrs)) {
+        if (/text-align\s*:/i.test(attrs)) return match;
+        return match.replace(/style\s*=\s*(["'])/i, 'style=$1text-align: justify; ');
+      }
+      return `<p${attrs} style="text-align: justify;">`;
+    });
+}
+
 function deterministicOptimizePost(item, gscQueries = []) {
   const now = new Date();
   const currentYear = String(now.getUTCFullYear());
@@ -159,7 +171,7 @@ function deterministicOptimizePost(item, gscQueries = []) {
     metaDescription = `${metaDescription.slice(0, 155).replace(/\s+\S*$/, '').trim()}...`;
   }
 
-  let content = refreshOutdatedContentDates(String(item.content || ''), now);
+  let content = ensureJustifiedParagraphs(refreshOutdatedContentDates(String(item.content || ''), now));
 
   return {
     title,
@@ -282,11 +294,12 @@ export async function generateAiPostOptimization({
         `Expected ${bp.type} Section Blueprint: ${bp.blueprint.join(' -> ')}`,
         `Existing Headings in This Post (preserve and improve these, only add missing critical sections like Latest Updates ${currentYear} or FAQ's if absent): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
-        `1. EXACT EDITORIAL FORMAT PRESERVATION: Keep the exact HTML formatting intact — including <p style="text-align: justify;">, <h3><strong><font color="#2563eb">... Latest Updates ${currentYear}:</font></strong></h3>, <a href="..." target="_blank" rel="noopener noreferrer">Source</a> links, all <h2>/<h3> sections, <table> course/fee tables, <ul>/<ol> lists, and FAQ's (Q: / Ans:). Do NOT strip inline styles, tables, Source links, or FAQs.`,
-        `2. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, Latest Updates bullet, overview, and conclusion like a human editor, keeping facts and fee tables accurate.`,
-        `3. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official university site shows these upcoming dates: ${officialDates.join(', ')} — use the real official date if it fits this admission cycle.` : 'If the article already has a valid upcoming date (>= ' + todayLabel + '), keep that real date.'} Only if a date in the content is in the past (earlier than ${todayLabel}) or missing, update it forward by 10-15 days (around ${futureLabel}), and update older years (2022-2025) to ${currentYear}. Ensure the intro paragraph, Latest Updates ${currentYear} bullet, and FAQ last-date answer all show the SAME consistent deadline date.`,
-        `4. SEO META: title & metaTitle <= 62 chars (no HTML entities like &#038;); metaDescription 138-155 chars with high CTR.`,
-        `5. KEYWORDS: Naturally weave these Google Search Console queries where relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
+        `1. EXACT EDITORIAL FORMAT PRESERVATION & JUSTIFY: Keep the exact HTML formatting intact — every <p> MUST use <p style="text-align: justify;">, plus <h3><strong><font color="#2563eb">... Latest Updates ${currentYear}:</font></strong></h3>, <a href="..." target="_blank" rel="noopener noreferrer">Source</a> links, all <h2>/<h3> sections, <table> course/fee tables, <ul>/<ol> lists, and FAQ's (Q: / Ans:). Do NOT strip inline styles, tables, Source links, or FAQs.`,
+        `2. SHORT & SIMPLE LATEST UPDATES (1-2 SENTENCES MAX): Write the Latest Updates section in simple, plain words — 1 to 2 short sentences ONLY (e.g. "[Name] has begun the admission process for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} academic session. Apply before the last date of [Date]*." followed by the Source link). NEVER write a long 5-10 line paragraph in Latest Updates.`,
+        `3. REFRESH AT LEAST 35-50 WORDS: Naturally rewrite/improve at least 35-50 words across the introduction, overview, and conclusion like a human editor, keeping facts and fee tables accurate.`,
+        `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official university site shows these upcoming dates: ${officialDates.join(', ')} — use the real official date if it fits this admission cycle.` : 'If the article already has a valid upcoming date (>= ' + todayLabel + '), keep that real date.'} Only if a date in the content is in the past (earlier than ${todayLabel}) or missing, update it forward by 10-15 days (around ${futureLabel}), and update older years (2022-2025) to ${currentYear}. Ensure the intro paragraph, Latest Updates ${currentYear} bullet, and FAQ last-date answer all show the SAME consistent deadline date.`,
+        `5. SEO META: title & metaTitle <= 62 chars (no HTML entities like &#038;); metaDescription 138-155 chars with high CTR.`,
+        `6. KEYWORDS: Naturally weave these Google Search Console queries where relevant: ${gscQueries.slice(0, 8).join(', ') || 'none'}.`,
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
@@ -327,7 +340,7 @@ export async function generateAiPostOptimization({
             metaTitle: refreshOutdatedContentDates(String(parsed.metaTitle || parsed.title).trim(), now),
             metaDescription: refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now),
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: refreshOutdatedContentDates(String(parsed.content).trim(), now),
+            content: ensureJustifiedParagraphs(refreshOutdatedContentDates(String(parsed.content).trim(), now)),
             summary: String(parsed.summary || `Optimized with ${cfg.provider}`).trim()
           };
           usedAi = true;

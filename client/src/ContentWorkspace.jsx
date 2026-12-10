@@ -151,6 +151,10 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         focusKeyword:f.focusKeyword||item.focusKeyword||'',
         excerpt:f.excerpt||'',
         category:f.category||item.category||'University',
+        authorName:f.authorName||f.author||'DL Education Team',
+        featuredImageUrl:f.featuredImageUrl||f.coverImage?.url||f.coverImage||'',
+        imageAlt:f.imageAlt||f.coverImageAlt||'',
+        tags:Array.isArray(f.tags)?f.tags.join(', '):(f.tags||''),
         content:f.content||'',
         status:String(f.status||item.status||'draft').toLowerCase()==='published'?'Published':'Draft',
         publishDate:toDateInput(f.publishDate),
@@ -197,6 +201,10 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
         focusKeyword:editorPost.focusKeyword,
         excerpt:editorPost.excerpt,
         category:editorPost.category,
+        authorName:editorPost.authorName,
+        featuredImageUrl:editorPost.featuredImageUrl,
+        imageAlt:editorPost.imageAlt,
+        tags:String(editorPost.tags||'').split(',').map(s=>s.trim()).filter(Boolean),
         content:editorPost.content,
         status:publishNow?'Published':editorPost.status,
         publishDate:new Date(editorPost.publishDate).toISOString(),
@@ -449,23 +457,10 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                 <div className="post-editor-grid">
                   <div className="post-editor-main">
                     <div className="post-permalink-row">
-                      <span>Permalink: <code>/blog/{editorPost.slug}</code></span>
+                      <span>Permalink: <code>https://dleducationconnect.in/blog/{editorPost.slug}</code></span>
                       <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,slug:autoGenerateSlug(editorPost.title)})}>⚡ Auto generate url</button>
                     </div>
-                    <label>Permalink / Slug<input value={editorPost.slug} onChange={e=>setEditorPost({...editorPost,slug:e.target.value})}/></label>
                     <label>Blog Title ({editorPost.title.length} chars)<input value={editorPost.title} onChange={e=>setEditorPost({...editorPost,title:e.target.value})}/></label>
-                    <div className="post-editor-meta-row">
-                      <label>Meta Title ({editorPost.metaTitle.length}/65)<input value={editorPost.metaTitle} onChange={e=>setEditorPost({...editorPost,metaTitle:e.target.value})}/></label>
-                      <label>Focus Keyword<input value={editorPost.focusKeyword} onChange={e=>setEditorPost({...editorPost,focusKeyword:e.target.value})}/></label>
-                    </div>
-                    <label>Meta Description ({editorPost.metaDescription.length}/160)<textarea rows="2" value={editorPost.metaDescription} onChange={e=>setEditorPost({...editorPost,metaDescription:e.target.value})}/></label>
-                    <label>Short Excerpt ({(editorPost.excerpt||'').length}/1000)<textarea rows="2" value={editorPost.excerpt||''} onChange={e=>setEditorPost({...editorPost,excerpt:e.target.value})}/></label>
-                    <div className="post-serp-preview">
-                      <small>Google SERP Preview</small>
-                      <b>{editorPost.metaTitle||editorPost.title||'Untitled Post'}</b>
-                      <span>https://dleducationconnect.in/blog/{editorPost.slug}</span>
-                      <p>{editorPost.metaDescription||editorPost.excerpt||'Add a compelling meta description for Google search results.'}</p>
-                    </div>
                     <div className="post-find-replace">
                       <input placeholder="Find (e.g. 15 November 2026)" value={findText} onChange={e=>setFindText(e.target.value)}/>
                       <input placeholder="Replace with (e.g. 25 December 2026)" value={replaceText} onChange={e=>setReplaceText(e.target.value)}/>
@@ -492,11 +487,16 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                         <button type="button" onClick={()=>execWysiwyg('bold')} title="Bold"><b>B</b></button>
                         <button type="button" onClick={()=>execWysiwyg('italic')} title="Italic"><i>I</i></button>
                         <button type="button" onClick={()=>execWysiwyg('underline')} title="Underline"><u>U</u></button>
+                        <button type="button" onClick={()=>execWysiwyg('strikeThrough')} title="Strikethrough"><s>S</s></button>
                         <button type="button" onClick={()=>execWysiwyg('insertUnorderedList')} title="Bullet list">• List</button>
                         <button type="button" onClick={()=>execWysiwyg('insertOrderedList')} title="Numbered list">1. List</button>
                         <button type="button" onClick={()=>execWysiwyg('justifyLeft')} title="Align left">Left</button>
                         <button type="button" onClick={()=>execWysiwyg('justifyCenter')} title="Align center">Center</button>
+                        <button type="button" onClick={()=>execWysiwyg('justifyRight')} title="Align right">Right</button>
+                        <button type="button" onClick={()=>execWysiwyg('justifyFull')} title="Justify text">Justify</button>
                         <button type="button" onClick={()=>{const u=window.prompt('Enter link URL (https://...)');if(u)execWysiwyg('createLink',u);}} title="Insert link">Link</button>
+                        <button type="button" onClick={()=>{const u=window.prompt('Enter image URL (https://...)');if(u)execWysiwyg('insertImage',u);}} title="Insert image">Img</button>
+                        <button type="button" onClick={()=>execWysiwyg('insertHorizontalRule')} title="Divider">—</button>
                         <button type="button" onClick={()=>execWysiwyg('removeFormat')} title="Clear format">Clear</button>
                       </div>
                     )}
@@ -540,10 +540,14 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                         </div>
                       </div>
                     )}
+                    <div className="post-editor-meta-row">
+                      <label>Short Excerpt ({(editorPost.excerpt||'').length}/1000)<textarea rows="2" value={editorPost.excerpt||''} onChange={e=>setEditorPost({...editorPost,excerpt:e.target.value})}/></label>
+                      <label>Tags (comma-separated)<textarea rows="2" placeholder="VMOU, Distance Education, Admission 2026" value={editorPost.tags||''} onChange={e=>setEditorPost({...editorPost,tags:e.target.value})}/></label>
+                    </div>
                   </div>
                   <aside className="post-editor-side">
                     <h4>Publishing Settings</h4>
-                    <label>Category<input value={editorPost.category} onChange={e=>setEditorPost({...editorPost,category:e.target.value})}/></label>
+                    <label>Author name<input value={editorPost.authorName||''} onChange={e=>setEditorPost({...editorPost,authorName:e.target.value})}/></label>
                     <label>
                       <span>Published date <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,publishDate:todayStr})}>Today</button></span>
                       <input type="date" value={editorPost.publishDate} onChange={e=>setEditorPost({...editorPost,publishDate:e.target.value})}/>
@@ -558,6 +562,21 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                         <option value="Published">Published</option>
                       </select>
                     </label>
+                    <label>Category<input value={editorPost.category} onChange={e=>setEditorPost({...editorPost,category:e.target.value})}/></label>
+                    <div className="post-img-card">
+                      <h4>Featured img &amp; Img alt text</h4>
+                      <label>Image Web URL<input type="url" placeholder="https://..." value={editorPost.featuredImageUrl||''} onChange={e=>setEditorPost({...editorPost,featuredImageUrl:e.target.value})}/></label>
+                      <label>Upload Image File<input type="file" accept="image/*" onChange={e=>{const file=e.target.files?.[0];if(!file)return;const r=new FileReader();r.onload=()=>setEditorPost(p=>p?{...p,featuredImageUrl:String(r.result||'')}:p);r.readAsDataURL(file);}}/></label>
+                      {editorPost.featuredImageUrl?(
+                        <img className="post-featured-thumb" src={editorPost.featuredImageUrl} alt={editorPost.imageAlt||'Featured preview'}/>
+                      ):(
+                        <div className="post-featured-empty">No image selected</div>
+                      )}
+                      <label>
+                        <span>Img alt text {editorPost.focusKeyword&&<button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,imageAlt:editorPost.focusKeyword})}>⚡ Use Focus Keyword</button>}</span>
+                        <input placeholder="e.g. VMOU Distance Education 2026" value={editorPost.imageAlt||''} onChange={e=>setEditorPost({...editorPost,imageAlt:e.target.value})}/>
+                      </label>
+                    </div>
                     {!readOnly&&(
                       <div className="post-editor-save-actions">
                         <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>saveEditorProposal(false)}>Save Edit Proposal</button>
@@ -565,6 +584,30 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
                       </div>
                     )}
                   </aside>
+                </div>
+                <div className="post-seo-bottom-card">
+                  <div className="post-seo-bottom-head">
+                    <div>
+                      <h4>SEO &amp; Metadata Settings</h4>
+                      <small>Optimize search engine rankings, Google SERP snippet, and keywords</small>
+                    </div>
+                    <span className="status connected">{seo.score}/100 · {seo.grade}</span>
+                  </div>
+                  <div className="post-serp-preview">
+                    <small>Google Search Preview</small>
+                    <b>{editorPost.metaTitle||editorPost.title||'Untitled Post'}</b>
+                    <span>https://dleducationconnect.in › blog › {editorPost.slug}</span>
+                    <p>{editorPost.metaDescription||editorPost.excerpt||'Add a compelling meta description for Google search results.'}</p>
+                  </div>
+                  <div className="post-editor-meta-row">
+                    <label>Focus Keyword<input value={editorPost.focusKeyword} onChange={e=>setEditorPost({...editorPost,focusKeyword:e.target.value})}/></label>
+                    <label>
+                      <span>Slug / URL <button type="button" className="link-btn" onClick={()=>setEditorPost({...editorPost,slug:autoGenerateSlug(editorPost.title)})}>⚡ Auto Generate</button></span>
+                      <input value={editorPost.slug} onChange={e=>setEditorPost({...editorPost,slug:e.target.value})}/>
+                    </label>
+                  </div>
+                  <label>Meta Title ({editorPost.metaTitle.length}/65)<input value={editorPost.metaTitle} onChange={e=>setEditorPost({...editorPost,metaTitle:e.target.value})}/></label>
+                  <label>Meta Description ({editorPost.metaDescription.length}/160)<textarea rows="2" value={editorPost.metaDescription} onChange={e=>setEditorPost({...editorPost,metaDescription:e.target.value})}/></label>
                 </div>
               </div>
             );
