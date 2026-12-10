@@ -46,6 +46,7 @@ export async function runAutoPublishForWebsite({
   const integration = await WebsiteIntegration.findOne({
     owner,
     websiteId,
+    provider: { $in: ['solver_connector', 'wordpress', 'shopify', 'wix', 'webflow', 'custom_rest', 'custom_graphql'] },
     status: { $in: ['connected', 'partial'] }
   }).sort({ updatedAt: -1 }).lean();
 

@@ -97,7 +97,11 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
         autoApply: true
       });
       setRunResult(r.data);
-      setNotice(r.data.summary || 'Auto-Publisher batch completed.');
+      if (r.data.ok === false) {
+        setError(r.data.summary || 'Auto-Publisher could not run.');
+      } else {
+        setNotice(r.data.summary || 'Auto-Publisher batch completed.');
+      }
       await load();
     } catch (err) {
       setError(err.response?.data?.error || 'Auto-Publisher run failed.');
@@ -119,7 +123,7 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
           </div>
           {!readOnly && (
             <div className="panel-actions">
-              <button type="button" className="btn btn-primary" disabled={running || busy} onClick={runNow}>
+              <button type="button" className="btn btn-dark" disabled={running || busy} onClick={runNow}>
                 {running ? 'Running Auto-Publish…' : 'Run Today’s Batch Now'}
               </button>
             </div>
