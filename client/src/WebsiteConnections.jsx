@@ -31,8 +31,20 @@ export default function WebsiteConnections({websiteId,readOnly=false}){
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [generatedToken,setGeneratedToken]=useState('');
+  const [vaultTokenMeta,setVaultTokenMeta]=useState(null);
+  const [showToken,setShowToken]=useState(false);
+  const [editingToken,setEditingToken]=useState(false);
+  const [editTokenValue,setEditTokenValue]=useState('');
+  const [showEditInput,setShowEditInput]=useState(false);
   const [copiedCode,setCopiedCode]=useState(false);
   const [techTab,setTechTab]=useState('express');
+
+  function maskToken(tok){
+    const s=String(tok||'');
+    if(!s)return 'slv_••••••••••••••••••••••••••••';
+    if(s.length<=10)return `${s.slice(0,3)}••••••`;
+    return `${s.slice(0,8)}${'•'.repeat(18)}${s.slice(-5)}`;
+  }
 
   function getConnectorSnippet(tech){
     const tok=generatedToken||'YOUR_GENERATED_TOKEN';
@@ -120,34 +132,47 @@ router.get('/seo', async (req, res) => res.json({ ok: true, count: 0 }));
 export default router;`;
   }
 
-  async function generateAndSaveConnectorToken(){
+  async function saveTokenToVault(tokenValue, successMessage){
     if(!environmentId)return;
+    const clean=String(tokenValue||'').trim();
+    if(!clean){setError('Token cannot be empty.');return;}
     setBusy(true);setError('');setNotice('');
     try{
-      const bytes=new Uint8Array(24);
-      crypto.getRandomValues(bytes);
-      const token='slv_'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
       const keyName=(credentialKeyName||'primary').trim()||'primary';
       const existingRes=await api.get(`/websites/${websiteId}/environments/${environmentId}/credentials`).catch(()=>({data:{items:[]}}));
       const existing=(existingRes.data?.items||[]).find(c=>c.integrationKey==='solver-connector'&&c.keyName===keyName&&c.status==='active');
+      let saved;
       if(existing){
-        await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials/${existing.credentialId}/rotate`,{
-          value:token,
+        const r=await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials/${existing.credentialId}/rotate`,{
+          value:clean,
           credentialType:'api_token'
         });
+        saved=r.data?.credential||existing;
       }else{
-        await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials`,{
+        const r=await api.post(`/websites/${websiteId}/environments/${environmentId}/credentials`,{
           integrationKey:'solver-connector',
           keyName,
           credentialType:'api_token',
-          value:token
+          value:clean
         });
+        saved=r.data?.credential||{keyName,status:'active',keyVersion:'v1'};
       }
-      setGeneratedToken(token);
-      setNotice(`Token generated and encrypted in Credential Vault under key "${keyName}". Copy it once into your website's SOLVER_CONNECTOR_TOKEN env var.`);
+      setGeneratedToken(clean);
+      setVaultTokenMeta(saved);
+      setShowToken(false);
+      setEditingToken(false);
+      setEditTokenValue('');
+      setNotice(successMessage);
     }catch(e){
-      setError(e.response?.data?.error||'Unable to generate and save connector token.');
+      setError(e.response?.data?.error||'Unable to save connector token.');
     }finally{setBusy(false);}
+  }
+
+  async function generateAndSaveConnectorToken(){
+    const bytes=new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    const token='slv_'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    await saveTokenToVault(token,`Token generated and saved encrypted in Credential Vault (${(credentialKeyName||'primary').trim()||'primary'}).`);
   }
 
   async function loadBase(){
@@ -163,8 +188,14 @@ export default router;`;
 
   async function loadConnections(envId=environmentId){
     const query=envId?`?environmentId=${encodeURIComponent(envId)}`:'';
-    const r=await api.get(`/websites/${websiteId}/connections${query}`);
-    setConnections(r.data.items||[]);
+    const [connRes,credRes]=await Promise.all([
+      api.get(`/websites/${websiteId}/connections${query}`),
+      envId?api.get(`/websites/${websiteId}/environments/${envId}/credentials`).catch(()=>({data:{items:[]}})):Promise.resolve({data:{items:[]}})
+    ]);
+    setConnections(connRes.data.items||[]);
+    const keyName=(credentialKeyName||'primary').trim()||'primary';
+    const active=(credRes.data?.items||[]).find(c=>c.integrationKey==='solver-connector'&&c.keyName===keyName&&c.status==='active')||null;
+    setVaultTokenMeta(active);
   }
 
   useEffect(()=>{
@@ -261,7 +292,7 @@ export default router;`;
         </select>
       </label>
       {!readOnly&&environmentId&&(
-        <form onSubmit={createConnection}>
+        <form className="connection-form-grid" onSubmit={createConnection}>
           <label>Provider adapter
             <select value={provider} onChange={e=>setProvider(e.target.value)}>
               {(providers.length?providers:[{provider:'custom_rest'},{provider:'custom_graphql'},{provider:'solver_connector'}]).map(p=>(
@@ -294,36 +325,59 @@ export default router;`;
             <label>GraphQL endpoint path<input required value={graphqlEndpoint} onChange={e=>setGraphqlEndpoint(e.target.value)}/></label>
           )}
           {provider==='solver_connector'&&(
-            <div className="panel" style={{gridColumn:'1 / -1',margin:'0.5rem 0',padding:'1rem',background:'#fffaf7',border:'1px solid #f4d8c8'}}>
-              <div className="panel-heading" style={{marginBottom:'0.6rem'}}>
+            <div className="connector-setup-card">
+              <div className="connector-setup-head">
                 <div>
-                  <strong style={{fontSize:'0.95rem'}}>1-Step Universal Custom Website Connector (Zero .env needed)</strong>
-                  <p style={{margin:'0.25rem 0 0',fontSize:'0.82rem'}}>Click <b>Generate &amp; Save Token</b>, choose your backend stack below, and paste the ready-to-run snippet — the token is already embedded inside the code.</p>
+                  <h3>1-Step Universal Custom Website Connector (Zero .env needed)</h3>
+                  <p>Generate or edit your token, choose your backend stack below, and paste the snippet — the token is embedded inside the code.</p>
                 </div>
                 <div className="panel-actions">
                   <button type="button" className="btn btn-small btn-dark" disabled={busy||!environmentId} onClick={generateAndSaveConnectorToken}>
-                    Generate &amp; Save Token
+                    {vaultTokenMeta?'Regenerate Token':'Generate & Save Token'}
                   </button>
                   <button type="button" className="btn btn-small btn-outline" onClick={()=>{navigator.clipboard?.writeText(getConnectorSnippet(techTab));setCopiedCode(true);setTimeout(()=>setCopiedCode(false),2000);}}>
                     {copiedCode?'Copied Code!':'Copy Code'}
                   </button>
                 </div>
               </div>
-              <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginBottom:'0.6rem'}}>
+              {(generatedToken||vaultTokenMeta)&&(
+                <div className="connector-token-bar">
+                  <div className="connector-token-meta">
+                    <small>
+                      <b>Saved API Token</b> ({vaultTokenMeta?.status==='active'?'Active in Credential Vault':'Encrypted in Vault'})
+                    </small>
+                    <code className="connector-token-code">
+                      {showToken
+                        ?(generatedToken||'Stored encrypted in Vault — click Edit or Regenerate to set a visible token.')
+                        :maskToken(generatedToken)}
+                    </code>
+                  </div>
+                  <div className="panel-actions">
+                    <button type="button" className="btn btn-small btn-outline" onClick={()=>setShowToken(s=>!s)}>
+                      {showToken?'Hide':'See'}
+                    </button>
+                    {generatedToken&&(
+                      <button type="button" className="btn btn-small btn-outline" onClick={e=>{const b=e.currentTarget;navigator.clipboard?.writeText(generatedToken);b.textContent='Copied!';setTimeout(()=>{b.textContent='Copy';},1800);}}>Copy</button>
+                    )}
+                    <button type="button" className="btn btn-small btn-outline" onClick={()=>{setEditingToken(v=>!v);setEditTokenValue(generatedToken||'');}}>
+                      {editingToken?'Cancel':'Edit'}
+                    </button>
+                  </div>
+                  {editingToken&&(
+                    <div className="connector-edit-row">
+                      <input type={showEditInput?'text':'password'} placeholder="Paste or enter custom token (e.g. slv_...)" value={editTokenValue} onChange={e=>setEditTokenValue(e.target.value)} />
+                      <button type="button" className="btn btn-small btn-outline" onClick={()=>setShowEditInput(s=>!s)}>{showEditInput?'Hide':'See'}</button>
+                      <button type="button" className="btn btn-small btn-dark" disabled={busy} onClick={()=>saveTokenToVault(editTokenValue,'Custom connector token saved in Credential Vault.')}>Save token</button>
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="connector-tech-tabs">
                 {[['express','Node / Express'],['nextjs','Next.js'],['python','Python (FastAPI)'],['php','PHP']].map(([id,label])=>(
                   <button key={id} type="button" className={`btn btn-small ${techTab===id?'btn-dark':'btn-outline'}`} onClick={()=>setTechTab(id)}>{label}</button>
                 ))}
               </div>
-              {generatedToken&&(
-                <div style={{marginBottom:'0.6rem',padding:'0.55rem 0.75rem',background:'#fff',border:'1px dashed #f04f16',borderRadius:'8px',fontSize:'0.82rem',display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
-                  <div>
-                    <strong>Token</strong> (encrypted in Vault &amp; embedded below):{' '}
-                    <code style={{userSelect:'all',wordBreak:'break-all'}}>{generatedToken}</code>
-                  </div>
-                  <button type="button" className="btn btn-small btn-outline" onClick={e=>{const b=e.currentTarget;navigator.clipboard?.writeText(generatedToken);b.textContent='Copied!';setTimeout(()=>{b.textContent='Copy token';},1800);}}>Copy token</button>
-                </div>
-              )}
-              <pre style={{margin:0,padding:'0.7rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'8px',fontSize:'0.75rem',overflowX:'auto',maxHeight:'220px'}}>{getConnectorSnippet(techTab)}</pre>
+              <pre style={{margin:0,padding:'0.8rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'10px',fontSize:'0.76rem',overflowX:'auto',maxHeight:'230px'}}>{getConnectorSnippet(techTab)}</pre>
             </div>
           )}
           <button className="btn btn-dark" disabled={busy||!environmentId}>{busy?'Saving…':'Add provider connection'}</button>
