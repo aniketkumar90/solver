@@ -175,6 +175,14 @@ function deterministicOptimizePost(item, gscQueries = []) {
   }
 
   let content = ensureJustifiedParagraphs(refreshOutdatedContentDates(String(item.content || ''), now));
+  const firstHIdx = content.search(/<h[23][^>]*>/i);
+  if (firstHIdx > 0) {
+    const introParas = [...content.slice(0, firstHIdx).matchAll(/<p[^>]*>[\s\S]*?<\/p>/gi)].map(m => m[0]);
+    if (introParas.length > 1) {
+      const withDate = introParas.find(p => /\b\d{1,2}\s+[A-Za-z]+\s+20\d{2}\*?/.test(p)) || introParas[0];
+      content = `${withDate}\n${content.slice(firstHIdx)}`;
+    }
+  }
   const latestRx = /(<h[23][^>]*>[\s\S]*?Latest\s+Updates?[\s\S]*?<\/h[23]>\s*(?:<ul[^>]*>[\s\S]*?<\/ul>|<p[^>]*>[\s\S]*?<\/p>)?)/i;
   const detLatest = content.match(latestRx);
   if (detLatest && detLatest[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length > 220) {
@@ -184,7 +192,7 @@ function deterministicOptimizePost(item, gscQueries = []) {
     const fallbackDate = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
     const existingDateM = detLatest[0].match(/\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d{2}\*?/i);
     const deadlineLabel = existingDateM ? existingDateM[0].replace(/\*$/, '') : fallbackDate;
-    const topicPrefix = focusKeyword.replace(/\s+20\d{2}.*$/, '').trim() || 'Admission';
+    const topicPrefix = focusKeyword.replace(/\s+(?:Admission|20\d{2}).*$/i, '').trim() || 'Admission';
     const simpleBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${topicPrefix} admission process has started. Eligible candidates can register before the last date of ${deadlineLabel}*.${srcHtml}</p></li></ul>`;
     content = content.replace(latestRx, simpleBlock);
   }
@@ -318,7 +326,7 @@ export async function generateAiPostOptimization({
         `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
         `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years 2022-2025 to ${currentYear} and strip HTML entities like &#038;).`,
-        `2. INTRO REWRITE (introHtml): Rewrite the opening 1-2 paragraphs cleanly in <p style="text-align: justify;">...</p> (refresh ~40-60 words naturally, keep facts/accreditation, include focusKeyword and the updated deadline date).`,
+        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) crisp <p style="text-align: justify;">...</p> paragraph (60-90 words total, NEVER 2 paragraphs). ${bp.type === 'Courses' ? `Cover the course admission overview, key eligibility/career scope, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).` : `Cover the university's UG, PG, Diploma & Certificate (and main courses offered) admission for ${currentYear}, accreditation/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword naturally.`,
         `3. SHORT & SIMPLE LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Match this exact simple style: "VMOU admission process has started. Eligible candidates can register before the last date of ${futureLabel}*."`,
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
@@ -365,7 +373,9 @@ export async function generateAiPostOptimization({
         const aiIntro = parsed.introHtml || parsed.intro || '';
         if (parsed.title && aiIntro) {
           let mergedContent = rawHtml;
-          const cleanIntro = ensureJustifiedParagraphs(String(aiIntro).trim());
+          const firstParaM = String(aiIntro).trim().match(/<p[^>]*>[\s\S]*?<\/p>/i);
+          const singleIntro = firstParaM ? firstParaM[0] : `<p style="text-align: justify;">${String(aiIntro).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}</p>`;
+          const cleanIntro = ensureJustifiedParagraphs(singleIntro);
           if (firstHeadingIdx > 0) {
             mergedContent = `${cleanIntro}\n${rawHtml.slice(firstHeadingIdx)}`;
           } else {
@@ -374,7 +384,7 @@ export async function generateAiPostOptimization({
           if (parsed.latestUpdateText) {
             const shortUpdate = String(parsed.latestUpdateText).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
             const sourceLink = sourceHref ? ` <b><font color="#2563eb"><a href="${sourceHref}" target="_blank" rel="noopener noreferrer">Source</a></font></b>` : '';
-            const topicPrefix = String(item.focusKeyword || parsed.title || '').replace(/\s+20\d{2}.*$/, '').trim() || 'Admission';
+            const topicPrefix = String(item.focusKeyword || parsed.title || '').replace(/\s+(?:Admission|20\d{2}).*$/i, '').trim() || 'Admission';
             const latestBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${shortUpdate}${sourceLink}</p></li></ul>`;
             if (latestRx.test(mergedContent)) {
               mergedContent = mergedContent.replace(latestRx, latestBlock);
