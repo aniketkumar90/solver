@@ -11,6 +11,7 @@ import analyticsAutomationRoutes from './routes/analytics-automation.js';
 import googleIntegrationRoutes from './routes/google-integrations.js';
 import workspaceModuleRoutes from './routes/workspace-modules.js';
 import seoRoutes from './routes/seo.js';
+import assistantRoutes from './routes/assistant.js';
 // Vercel overwrites X-Forwarded-For; trust one platform hop only in its runtime.
 function allowedOrigins(value){const origins=String(value||'http://localhost:5173').split(',').map(origin=>origin.trim()).filter(Boolean);return origins.length?origins:['http://localhost:5173'];}
 function healthFailureCategory(error){return error?.name==='MongooseServerSelectionError'||error?.name==='MongoNetworkError'?'MONGODB_UNAVAILABLE':'DATABASE_UNAVAILABLE';}
@@ -26,6 +27,7 @@ app.use('/api',analyticsAutomationRoutes);
 app.use('/api',googleIntegrationRoutes);
 app.use('/api',workspaceModuleRoutes);
 app.use('/api',seoRoutes);
+app.use('/api',assistantRoutes);
 app.use('/api/admin/system',adminSystemRoutes);
 const authLimit=rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:true,legacyHeaders:false});const emailSchema=z.string().email().max(254);const passwordSchema=z.string().min(10).max(128);
 const tokenFor=u=>jwt.sign({sub:u._id,role:u.role},process.env.JWT_SECRET,{expiresIn:process.env.JWT_EXPIRES_IN||'7d'});const publicUser=u=>({id:u._id,name:u.name,email:u.email,role:u.role});
