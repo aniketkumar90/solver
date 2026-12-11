@@ -1,56 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Bot, Send, X, ArrowRight } from 'lucide-react';
 import { api } from './api';
 
 const QUICK_PROMPTS = [
   'Auto publish kaha se hota hai?',
+  'Rule kaha set hota hai?',
   'AI rules batao',
   'Education ka rule set karo',
-  'Sports niche ka rule set karo',
-  '11:00 AM par auto publish schedule karo'
+  '11:00 AM par auto publish lagao'
 ];
 
 export default function SolverAssistant({ user }) {
   const [open, setOpen] = useState(false);
-  const [websites, setWebsites] = useState([]);
   const [selectedWebsiteId, setSelectedWebsiteId] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      content: 'Hi! Main SOLVER AI Assistant hoon. Mujhse kisi bhi page par jaane, AI content rules (Education, Sports, Tech, etc.) set karne, ya Auto-Publish schedule karne ke liye pooch sakte hain.',
-      actions: []
+      content: 'Hi! Main SOLVER AI Assistant hoon. Mujhse kisi bhi page par jaane, AI content rules set karne, ya Auto-Publish schedule karne ke liye pooch sakte hain.',
+      actions: [],
+      websiteChoices: []
     }
   ]);
   const listRef = useRef(null);
   const navigate = useNavigate();
-  const loc = useLocation();
 
   // Only show for super_admin and website_manager (admin), never for viewer
   if (!user || user.role === 'viewer') return null;
-
-  useEffect(() => {
-    if (!open) return;
-    api.get('/websites', { params: { limit: 50 } })
-      .then(r => {
-        const items = r.data?.items || [];
-        setWebsites(items);
-        if (!selectedWebsiteId && items.length > 0) {
-          setSelectedWebsiteId(items[0].websiteId);
-        }
-      })
-      .catch(() => {});
-  }, [open]);
-
-  useEffect(() => {
-    const m = loc.pathname.match(/\/(?:websites|environments)\/([^/?]+)/);
-    if (m && m[1]) {
-      const match = websites.find(w => w.websiteId === m[1] || w.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-') === m[1]);
-      if (match) setSelectedWebsiteId(match.websiteId);
-    }
-  }, [loc.pathname, websites]);
 
   useEffect(() => {
     if (listRef.current) {
@@ -58,27 +36,33 @@ export default function SolverAssistant({ user }) {
     }
   }, [messages, open]);
 
-  async function sendMessage(textOverride) {
+  async function sendMessage(textOverride, websiteIdOverride) {
     const text = String(textOverride ?? input).trim();
     if (!text || busy) return;
     if (!textOverride) setInput('');
 
-    const nextHistory = [...messages, { role: 'user', content: text }];
-    setMessages(nextHistory);
+    const effWebsiteId = websiteIdOverride ?? selectedWebsiteId;
+    const nextHistory = websiteIdOverride
+      ? messages
+      : [...messages, { role: 'user', content: text, actions: [], websiteChoices: [] }];
+    if (!websiteIdOverride) setMessages(nextHistory);
+
     setBusy(true);
     try {
       const r = await api.post('/assistant/chat', {
         message: text,
-        websiteId: selectedWebsiteId || undefined,
+        websiteId: effWebsiteId || undefined,
         history: nextHistory.slice(-6).map(m => ({ role: m.role, content: m.content }))
       });
+      if (r.data?.websiteId) setSelectedWebsiteId(r.data.websiteId);
       setMessages(prev => [
         ...prev,
         {
           role: 'assistant',
           content: r.data?.reply || 'Done.',
           actions: Array.isArray(r.data?.actions) ? r.data.actions : [],
-          executed: r.data?.executed || null
+          websiteChoices: Array.isArray(r.data?.websiteChoices) ? r.data.websiteChoices : [],
+          pendingMessage: r.data?.pendingMessage || ''
         }
       ]);
     } catch (e) {
@@ -87,7 +71,8 @@ export default function SolverAssistant({ user }) {
         {
           role: 'assistant',
           content: e.response?.data?.error || 'Could not process request right now.',
-          actions: []
+          actions: [],
+          websiteChoices: []
         }
       ]);
     } finally {
@@ -125,23 +110,28 @@ export default function SolverAssistant({ user }) {
             </button>
           </div>
 
-          {websites.length > 0 && (
-            <div className="assistant-site-bar">
-              <label>
-                <span>Website</span>
-                <select value={selectedWebsiteId} onChange={e => setSelectedWebsiteId(e.target.value)}>
-                  {websites.map(w => (
-                    <option key={w.websiteId} value={w.websiteId}>{w.name}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-
           <div className="assistant-messages" ref={listRef}>
             {messages.map((m, idx) => (
               <div key={idx} className={`assistant-msg ${m.role}`}>
                 <p>{m.content}</p>
+                {m.websiteChoices?.length > 0 && (
+                  <div className="assistant-actions">
+                    {m.websiteChoices.map(w => (
+                      <button
+                        key={w.websiteId}
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setSelectedWebsiteId(w.websiteId);
+                          sendMessage(m.pendingMessage, w.websiteId);
+                        }}
+                      >
+                        {w.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {m.actions?.length > 0 && (
                   <div className="assistant-actions">
                     {m.actions.map((act, i) => (

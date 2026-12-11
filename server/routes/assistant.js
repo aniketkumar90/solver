@@ -7,7 +7,6 @@ import {
   WebsiteSetting
 } from '../models/index.js';
 import { allowRoles, authenticate } from '../middleware/auth.js';
-import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { computeNextExecution, validateTimezone } from '../automation/scheduler.js';
 import { runAutoPublishForWebsite } from '../automation/auto-publisher.js';
 import { DEFAULT_AI_RULES } from '../seo/ai-writer.js';
@@ -34,9 +33,44 @@ function buildSitePath(user, websiteId, tab) {
 
 function deterministicFallbackPlan(message) {
   const m = String(message || '').toLowerCase();
+  const isQuestion = /\b(kaha|kahan|kidhar|kaise|kya|where|how|what|explain|batao|bataiye)\b|\?/i.test(m);
 
-  // 1. Schedule auto-publish intent
-  if (/(auto\s*publish|schedule|sedual|baje|am|pm|daily|time)/i.test(m) && /(set|laga|karo|kr|update|start|pause|band|enable|disable|baje|\d{1,2}[:.]\d{2})/i.test(m)) {
+  // Questions MUST never mutate anything
+  if (isQuestion) {
+    if (/\b(auto\s*publish|schedule|sedual)\b/i.test(m)) {
+      return {
+        action: 'navigate',
+        params: { target: 'autopublish' },
+        reply: 'Auto-Publisher website select karne ke baad mini sidebar mein "Auto Publisher" tab se hota hai. Neeche button par click karke seedha ja sakte hain.'
+      };
+    }
+    if (/\b(rule|rules)\b/i.test(m) && /\b(kaha|kahan|kidhar|where|set)\b/i.test(m)) {
+      return {
+        action: 'navigate',
+        params: { target: 'rules' },
+        reply: 'Har website ke AI Content Rules mini sidebar mein "AI Rules" tab se set hote hain.'
+      };
+    }
+    if (/\b(rule|rules|cooldown|intro|faq)\b/i.test(m)) {
+      return {
+        action: 'explain_rules',
+        params: {},
+        reply: 'SOLVER AI Rules: (1) Intro 6-7 lines (max 95 words, zero links), (2) 4-day cooldown so recently updated posts do not repeat, (3) Internal links sirf main body mein (FAQs mein nahi), (4) Publish se pehle AI + SEO rules gate check hota hai.'
+      };
+    }
+    if (/\b(blog|blogs|draft|edit|content)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'blogs' }, reply: 'Blogs, drafts aur AI edit/approve "Blogs & Content" tab mein milte hain.' };
+    }
+    if (/\b(search\s*console|gsc)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'search_console' }, reply: 'Google Search Console data aur sync "Search Console" page par milta hai.' };
+    }
+    if (/\b(connect|token|plugin)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'connections' }, reply: 'Website connector aur API setup "Connections" tab mein hota hai.' };
+    }
+  }
+
+  // Explicit schedule command
+  if (/\b(auto\s*publish|schedule|sedual)\b/i.test(m) && /\b(set|laga|lagao|karo|kr|update|start|pause|band|enable|disable)\b/i.test(m)) {
     const timeM = m.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
     let hour = 9;
     let minute = 0;
@@ -49,39 +83,35 @@ function deterministicFallbackPlan(message) {
       hour = Math.max(0, Math.min(23, hour));
       minute = Math.max(0, Math.min(59, minute));
     }
-    const paused = /(pause|band|stop|disable)/i.test(m);
+    const paused = /\b(pause|band|stop|disable)\b/i.test(m);
     return {
       action: 'schedule_auto_publish',
-      params: {
-        scheduleHour: hour,
-        scheduleMinute: minute,
-        enabled: !paused
-      },
+      params: { scheduleHour: hour, scheduleMinute: minute, enabled: !paused },
       reply: paused
         ? 'Auto-Publisher schedule pause kar diya hai.'
         : `Auto-Publisher daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} (Asia/Kolkata) par set kar diya hai.`
     };
   }
 
-  // 2. Update AI content rules intent
-  if (/(rule|niche|topic|education|sports|tech|health|finance|ecommerce|blog|tone|intro|custom)/i.test(m) && /(set|karo|kr|change|banao|update|laga|add|bana)/i.test(m)) {
+  // Explicit rule update command (strict word boundaries so "hai" never matches "ai")
+  if (/\b(rule|rules|niche|topic|education|sports|tech|software|health|finance|ecommerce)\b/i.test(m) && /\b(set|karo|kr|change|banao|update|laga|lagao|add)\b/i.test(m)) {
     let mode = 'custom';
     let niche = '';
     let fallbackLinksHeading = 'Related articles you may find helpful';
-    if (/education|university|course|college/i.test(m)) {
+    if (/\b(education|university|course|college)\b/i.test(m)) {
       mode = 'education';
       niche = 'Distance Education, Universities & Courses';
       fallbackLinksHeading = 'Students can check some other courses';
-    } else if (/sports|cricket|football|fitness/i.test(m)) {
+    } else if (/\b(sports|cricket|football|fitness)\b/i.test(m)) {
       niche = 'Sports, Cricket & Fitness';
       fallbackLinksHeading = 'Check out more sports articles';
-    } else if (/tech|software|saas|ai|coding/i.test(m)) {
+    } else if (/\b(tech|software|saas|coding)\b/i.test(m)) {
       niche = 'Technology, Software & SaaS';
       fallbackLinksHeading = 'Explore more tech guides';
-    } else if (/health|medical|wellness/i.test(m)) {
+    } else if (/\b(health|medical|wellness)\b/i.test(m)) {
       niche = 'Health & Wellness';
       fallbackLinksHeading = 'Read more health guides';
-    } else if (/finance|money|loan|tax/i.test(m)) {
+    } else if (/\b(finance|money|loan|tax)\b/i.test(m)) {
       niche = 'Personal Finance & Banking';
       fallbackLinksHeading = 'Explore more finance guides';
     }
@@ -92,45 +122,14 @@ function deterministicFallbackPlan(message) {
     };
   }
 
-  // 3. Run auto-publish now
-  if (/(run|chala|start)\s*(now|abhi|turant|batch)/i.test(m)) {
-    return {
-      action: 'run_auto_publish_now',
-      params: {},
-      reply: 'Auto-Publisher batch abhi run kar raha hoon.'
-    };
-  }
-
-  // 4. Explain rules
-  if (/(rule|kaise|how|kya hai|explain|batao)/i.test(m) && /(rule|ai|cooldown|intro|faq|link)/i.test(m)) {
-    return {
-      action: 'explain_rules',
-      params: {},
-      reply: 'SOLVER AI Rules: (1) Intro 6-7 lines (max 95 words, zero links), (2) 4-day cooldown so recently updated posts do not repeat, (3) Internal links sirf main body mein (FAQs mein nahi), (4) Publish se pehle AI + SEO rules gate check hota hai. Aap har website ke liye AI Rules page se alag niche/custom rules set kar sakte hain.'
-    };
-  }
-
-  // 5. Navigation / where is X
-  if (/auto\s*publish|schedule/i.test(m)) {
-    return { action: 'navigate', params: { target: 'autopublish' }, reply: 'Auto-Publisher website select karne ke baad mini sidebar mein "Auto Publisher" tab se hota hai. Neeche button par click karke seedha ja sakte hain.' };
-  }
-  if (/blog|draft|edit|content/i.test(m)) {
-    return { action: 'navigate', params: { target: 'blogs' }, reply: 'Blogs, drafts aur AI edit/approve "Blogs & Content" tab mein milte hain.' };
-  }
-  if (/rule/i.test(m)) {
-    return { action: 'navigate', params: { target: 'rules' }, reply: 'Har website ke AI rules "AI Rules" tab mein set kiye jaate hain.' };
-  }
-  if (/search\s*console|gsc/i.test(m)) {
-    return { action: 'navigate', params: { target: 'search_console' }, reply: 'Google Search Console data aur sync "Search Console" page par milta hai.' };
-  }
-  if (/connect|token|plugin/i.test(m)) {
-    return { action: 'navigate', params: { target: 'connections' }, reply: 'Website connector aur API setup "Connections" tab mein hota hai.' };
+  if (/\b(run|chala|chalao)\b/i.test(m) && /\b(now|abhi|turant|batch)\b/i.test(m)) {
+    return { action: 'run_auto_publish_now', params: {}, reply: 'Auto-Publisher batch abhi run kar raha hoon.' };
   }
 
   return {
     action: 'chat',
     params: {},
-    reply: 'Main aapki website manage karne mein madad kar sakta hoon: (1) Kisi bhi page par redirect kar sakta hoon (Auto Publisher, Blogs, AI Rules, Search Console), (2) Website ke AI content rules (Education, Sports, Tech, etc.) set kar sakta hoon, aur (3) Auto-Publish schedule time set ya run kar sakta hoon.'
+    reply: 'Main aapki website manage karne mein madad kar sakta hoon: kisi bhi page par jaane ka button de sakta hoon, website ke AI rules (Education, Sports, Tech, etc.) set kar sakta hoon, ya Auto-Publish schedule kar sakta hoon. Aap kya karna chahte hain?'
   };
 }
 
@@ -138,10 +137,15 @@ async function planWithGroq(message, context) {
   const groqKey = String(process.env.GROQ_API_KEY || '').trim();
   if (!groqKey) return null;
 
+  const siteListText = context.websites.map(w => `${w.name} (${w.url})`).join(', ') || 'None';
   const systemPrompt = [
     'You are SOLVER AI Assistant for website managers and super admins.',
-    'Respond in concise, friendly Hinglish (matching the user language).',
-    'Return ONLY valid JSON with keys: action, params, reply.',
+    'Understand Hinglish, Hindi, and English naturally.',
+    'CRITICAL RULES:',
+    '1. If the user is asking a QUESTION (e.g. "kaha set hota hai", "kaise kare", "what is", "where is"), NEVER use update_ai_rules, schedule_auto_publish, or run_auto_publish_now. Use "navigate", "explain_rules", or "chat" instead.',
+    '2. Only use update_ai_rules, schedule_auto_publish, or run_auto_publish_now when the user explicitly commands you to change/set/run something.',
+    '3. Keep replies concise, helpful, and in Hinglish.',
+    'Return ONLY valid JSON with keys: action, params, reply, websiteName (optional if user named a website).',
     'Allowed actions:',
     '- "navigate": params { target: "autopublish"|"blogs"|"rules"|"connections"|"environments"|"credentials"|"automation"|"settings"|"overview"|"search_console"|"analytics"|"keywords"|"websites" }',
     '- "explain_rules": params {}',
@@ -150,42 +154,50 @@ async function planWithGroq(message, context) {
     '- "run_auto_publish_now": params {}',
     '- "get_website_status": params {}',
     '- "chat": params {}',
-    `Current selected website: ${context.website ? `${context.website.name} (${context.website.websiteId}, ${context.website.url})` : 'None selected'}.`,
-    `User role: ${context.userRole}.`
+    `User websites: ${siteListText}.`,
+    `Selected website: ${context.website ? `${context.website.name} (${context.website.websiteId})` : 'None'}.`
   ].join('\n');
 
-  try {
-    const http = new SafeApiHttpClient({ timeoutMs: 15000 });
-    const res = await http.request({
-      baseUrl: 'https://api.groq.com',
-      path: '/openai/v1/chat/completions',
-      allowedPathPrefixes: ['/openai/v1/chat/completions'],
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${groqKey}`,
-        'content-type': 'application/json'
-      },
-      body: {
-        model: String(process.env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
-        temperature: 0.2,
-        max_tokens: 500,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...(context.history || []).slice(-4),
-          { role: 'user', content: message }
-        ]
-      },
-      readOnly: false
-    });
-    if (res.status < 200 || res.status >= 300) return null;
-    const raw = String(res.json?.choices?.[0]?.message?.content || '').trim();
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return null;
-    const parsed = JSON.parse(match[0]);
-    if (parsed && parsed.action && parsed.reply) return parsed;
-  } catch {
-    return null;
+  const http = new SafeApiHttpClient({ timeoutMs: 15000 });
+  const models = [
+    String(process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
+    'llama-3.1-8b-instant',
+    'meta-llama/llama-4-scout-17b-16e-instruct'
+  ];
+
+  for (const model of models) {
+    try {
+      const res = await http.request({
+        baseUrl: 'https://api.groq.com',
+        path: '/openai/v1/chat/completions',
+        allowedPathPrefixes: ['/openai/v1/chat/completions'],
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${groqKey}`,
+          'content-type': 'application/json'
+        },
+        body: {
+          model,
+          temperature: 0.2,
+          max_tokens: 500,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...(context.history || []).slice(-4),
+            { role: 'user', content: message }
+          ]
+        },
+        readOnly: false
+      });
+      if (res.status < 200 || res.status >= 300) continue;
+      const raw = String(res.json?.choices?.[0]?.message?.content || '').trim();
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) continue;
+      const parsed = JSON.parse(match[0]);
+      if (parsed && parsed.action && parsed.reply) return parsed;
+    } catch {
+      continue;
+    }
   }
   return null;
 }
@@ -199,25 +211,61 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
       removedAt: { $exists: false }
     }).sort({ updatedAt: -1 }).limit(25).lean();
 
-    const selectedWebsite = (input.websiteId
-      ? websites.find(w => w.websiteId === input.websiteId)
-      : websites[0]) || null;
+    let selectedWebsite = input.websiteId
+      ? (websites.find(w => w.websiteId === input.websiteId) || null)
+      : null;
+
+    if (!selectedWebsite) {
+      const msgLower = input.message.toLowerCase();
+      selectedWebsite = websites.find(w =>
+        msgLower.includes(String(w.name || '').toLowerCase()) ||
+        msgLower.includes(String(w.url || '').replace(/^https?:\/\/(www\.)?/i, '').split('/')[0].toLowerCase())
+      ) || null;
+    }
 
     const groqPlan = await planWithGroq(input.message, {
       website: selectedWebsite,
+      websites,
       userRole: req.user.role,
       history: input.history
     });
     const plan = groqPlan || deterministicFallbackPlan(input.message);
 
+    if (!selectedWebsite && plan.websiteName) {
+      const wn = String(plan.websiteName).toLowerCase();
+      selectedWebsite = websites.find(w => String(w.name || '').toLowerCase().includes(wn)) || null;
+    }
+
     const actions = [];
     let executed = null;
     let reply = String(plan.reply || '');
     const p = plan.params || {};
+    const needsWebsite = ['update_ai_rules', 'schedule_auto_publish', 'run_auto_publish_now', 'get_website_status'].includes(plan.action);
+
+    if (needsWebsite && !selectedWebsite) {
+      if (websites.length === 0) {
+        return res.json({
+          reply: 'Aapke account mein abhi koi website added nahi hai. Pehle ek website add karein.',
+          actions: [{ label: 'Add Website', path: '/app/add-website' }],
+          executed: null,
+          websiteId: null
+        });
+      }
+      return res.json({
+        reply: 'Kis website par yeh kaam karna hai? Neeche se website select karein:',
+        actions: [],
+        websiteChoices: websites.map(w => ({ websiteId: w.websiteId, name: w.name })),
+        pendingMessage: input.message,
+        executed: null,
+        websiteId: null
+      });
+    }
 
     const addSiteTabButton = (tab, label) => {
       if (selectedWebsite) {
         actions.push({ label, path: buildSitePath(req.user, selectedWebsite.websiteId, tab) });
+      } else if (websites.length === 1) {
+        actions.push({ label, path: buildSitePath(req.user, websites[0].websiteId, tab) });
       } else {
         actions.push({ label: 'Select a Website', path: req.user.role === 'super_admin' ? '/admin/websites' : '/app/websites' });
       }
@@ -240,116 +288,99 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
       addSiteTabButton('rules', 'Open AI Rules');
       addSiteTabButton('autopublish', 'Open Auto Publisher');
     } else if (plan.action === 'update_ai_rules') {
-      if (!selectedWebsite) {
-        reply = 'Pehle upar dropdown se koi website select karein jiske AI rules update karne hain.';
-        addSiteTabButton('rules', 'Select Website');
-      } else {
-        const existing = await WebsiteSetting.findOne({ owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId }).lean();
-        const prev = existing?.configuration?.aiRules || {};
-        const nextRules = {
-          ...DEFAULT_AI_RULES,
-          ...prev,
-          ...(p.mode ? { mode: ['auto', 'education', 'custom'].includes(p.mode) ? p.mode : 'custom' } : {}),
-          ...(p.niche !== undefined ? { niche: String(p.niche).slice(0, 160) } : {}),
-          ...(p.tone && ['human_counselor', 'professional', 'friendly', 'editorial'].includes(p.tone) ? { tone: p.tone } : {}),
-          ...(p.introMaxWords ? { introMaxWords: Math.max(55, Math.min(140, Number(p.introMaxWords) || 95)) } : {}),
-          ...(p.fallbackLinksHeading !== undefined ? { fallbackLinksHeading: String(p.fallbackLinksHeading).slice(0, 120) } : {}),
-          ...(p.customInstructions !== undefined ? { customInstructions: String(p.customInstructions).slice(0, 1000) } : {})
-        };
-        const nextConfig = {
-          ...(existing?.configuration || { seo: {}, connector: { status: 'setup_required' }, automation: { enabled: false } }),
-          aiRules: nextRules
-        };
-        await WebsiteSetting.findOneAndUpdate(
-          { owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId },
-          { $set: { owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId, configuration: nextConfig } },
-          { upsert: true, new: true }
-        );
-        await SystemLog.create({
-          actor: req.user._id,
-          action: 'assistant.ai_rules_updated',
-          targetType: 'Website',
-          targetId: selectedWebsite.websiteId,
-          details: { mode: nextRules.mode, niche: nextRules.niche }
-        });
-        executed = { type: 'update_ai_rules', websiteId: selectedWebsite.websiteId, mode: nextRules.mode, niche: nextRules.niche };
-        addSiteTabButton('rules', 'View AI Rules');
-      }
+      const existing = await WebsiteSetting.findOne({ owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId }).lean();
+      const prev = existing?.configuration?.aiRules || {};
+      const nextRules = {
+        ...DEFAULT_AI_RULES,
+        ...prev,
+        ...(p.mode ? { mode: ['auto', 'education', 'custom'].includes(p.mode) ? p.mode : 'custom' } : {}),
+        ...(p.niche !== undefined ? { niche: String(p.niche).slice(0, 160) } : {}),
+        ...(p.tone && ['human_counselor', 'professional', 'friendly', 'editorial'].includes(p.tone) ? { tone: p.tone } : {}),
+        ...(p.introMaxWords ? { introMaxWords: Math.max(55, Math.min(140, Number(p.introMaxWords) || 95)) } : {}),
+        ...(p.fallbackLinksHeading !== undefined ? { fallbackLinksHeading: String(p.fallbackLinksHeading).slice(0, 120) } : {}),
+        ...(p.customInstructions !== undefined ? { customInstructions: String(p.customInstructions).slice(0, 1000) } : {})
+      };
+      const nextConfig = {
+        ...(existing?.configuration || { seo: {}, connector: { status: 'setup_required' }, automation: { enabled: false } }),
+        aiRules: nextRules
+      };
+      await WebsiteSetting.findOneAndUpdate(
+        { owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId },
+        { $set: { owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId, configuration: nextConfig } },
+        { upsert: true, new: true }
+      );
+      await SystemLog.create({
+        actor: req.user._id,
+        action: 'assistant.ai_rules_updated',
+        targetType: 'Website',
+        targetId: selectedWebsite.websiteId,
+        details: { mode: nextRules.mode, niche: nextRules.niche }
+      });
+      executed = { type: 'update_ai_rules', websiteId: selectedWebsite.websiteId, mode: nextRules.mode, niche: nextRules.niche };
+      addSiteTabButton('rules', 'View AI Rules');
     } else if (plan.action === 'schedule_auto_publish') {
-      if (!selectedWebsite) {
-        reply = 'Pehle upar dropdown se koi website select karein jiska Auto-Publish schedule set karna hai.';
+      const existingJob = await AutomationJob.findOne({
+        owner: selectedWebsite.owner,
+        websiteId: selectedWebsite.websiteId,
+        taskType: 'auto_publish'
+      }).sort({ updatedAt: -1 }).lean();
+      const tz = validateTimezone(p.timezone || existingJob?.timezone || 'Asia/Kolkata');
+      const hour = p.scheduleHour !== undefined ? Math.max(0, Math.min(23, Number(p.scheduleHour) || 0)) : (existingJob?.scheduleHour ?? 9);
+      const minute = p.scheduleMinute !== undefined ? Math.max(0, Math.min(59, Number(p.scheduleMinute) || 0)) : (existingJob?.scheduleMinute ?? 0);
+      const enabled = p.enabled !== undefined ? Boolean(p.enabled) : true;
+      const config = {
+        ...(existingJob?.config || {}),
+        dailyUpdateLimit: p.dailyUpdateLimit !== undefined ? Math.max(0, Math.min(25, Number(p.dailyUpdateLimit) || 0)) : (existingJob?.config?.dailyUpdateLimit ?? 10),
+        dailyDraftPublishLimit: p.dailyDraftPublishLimit !== undefined ? Math.max(0, Math.min(25, Number(p.dailyDraftPublishLimit) || 0)) : (existingJob?.config?.dailyDraftPublishLimit ?? 5),
+        gapMinutes: p.gapMinutes !== undefined ? Math.max(0, Math.min(240, Number(p.gapMinutes) || 0)) : (existingJob?.config?.gapMinutes ?? 5),
+        autoApply: true,
+        activeBatchIds: null
+      };
+      const nextExecution = enabled ? computeNextExecution('daily', tz, new Date(), { hour, minute }) : null;
+      if (existingJob) {
+        await AutomationJob.updateOne(
+          { _id: existingJob._id },
+          { $set: { timezone: tz, scheduleHour: hour, scheduleMinute: minute, permitted: enabled, status: enabled ? 'scheduled' : 'paused', nextExecution, config } }
+        );
       } else {
-        const existingJob = await AutomationJob.findOne({
+        await AutomationJob.create({
           owner: selectedWebsite.owner,
           websiteId: selectedWebsite.websiteId,
-          taskType: 'auto_publish'
-        }).sort({ updatedAt: -1 }).lean();
-        const tz = validateTimezone(p.timezone || existingJob?.timezone || 'Asia/Kolkata');
-        const hour = p.scheduleHour !== undefined ? Math.max(0, Math.min(23, Number(p.scheduleHour) || 0)) : (existingJob?.scheduleHour ?? 9);
-        const minute = p.scheduleMinute !== undefined ? Math.max(0, Math.min(59, Number(p.scheduleMinute) || 0)) : (existingJob?.scheduleMinute ?? 0);
-        const enabled = p.enabled !== undefined ? Boolean(p.enabled) : true;
-        const config = {
-          ...(existingJob?.config || {}),
-          dailyUpdateLimit: p.dailyUpdateLimit !== undefined ? Math.max(0, Math.min(25, Number(p.dailyUpdateLimit) || 0)) : (existingJob?.config?.dailyUpdateLimit ?? 10),
-          dailyDraftPublishLimit: p.dailyDraftPublishLimit !== undefined ? Math.max(0, Math.min(25, Number(p.dailyDraftPublishLimit) || 0)) : (existingJob?.config?.dailyDraftPublishLimit ?? 5),
-          gapMinutes: p.gapMinutes !== undefined ? Math.max(0, Math.min(240, Number(p.gapMinutes) || 0)) : (existingJob?.config?.gapMinutes ?? 5),
-          autoApply: true,
-          activeBatchIds: null
-        };
-        const nextExecution = enabled ? computeNextExecution('daily', tz, new Date(), { hour, minute }) : null;
-        if (existingJob) {
-          await AutomationJob.updateOne(
-            { _id: existingJob._id },
-            { $set: { timezone: tz, scheduleHour: hour, scheduleMinute: minute, permitted: enabled, status: enabled ? 'scheduled' : 'paused', nextExecution, config } }
-          );
-        } else {
-          await AutomationJob.create({
-            owner: selectedWebsite.owner,
-            websiteId: selectedWebsite.websiteId,
-            name: 'Daily AI Auto-Publisher',
-            taskType: 'auto_publish',
-            frequency: 'daily',
-            timezone: tz,
-            scheduleHour: hour,
-            scheduleMinute: minute,
-            nextExecution,
-            status: enabled ? 'scheduled' : 'paused',
-            permitted: enabled,
-            config
-          });
-        }
-        executed = { type: 'schedule_auto_publish', websiteId: selectedWebsite.websiteId, hour, minute, enabled };
-        addSiteTabButton('autopublish', 'Open Auto Publisher');
-      }
-    } else if (plan.action === 'run_auto_publish_now') {
-      if (!selectedWebsite) {
-        reply = 'Pehle upar dropdown se koi website select karein.';
-      } else {
-        const savedJob = await AutomationJob.findOne({
-          owner: selectedWebsite.owner,
-          websiteId: selectedWebsite.websiteId,
-          taskType: 'auto_publish'
-        }).sort({ updatedAt: -1 }).lean();
-        const result = await runAutoPublishForWebsite({
-          owner: selectedWebsite.owner,
-          websiteId: selectedWebsite.websiteId,
-          dailyUpdateLimit: savedJob?.config?.dailyUpdateLimit ?? 10,
-          dailyDraftPublishLimit: savedJob?.config?.dailyDraftPublishLimit ?? 5,
-          gapMinutes: savedJob?.config?.gapMinutes ?? 0
+          name: 'Daily AI Auto-Publisher',
+          taskType: 'auto_publish',
+          frequency: 'daily',
+          timezone: tz,
+          scheduleHour: hour,
+          scheduleMinute: minute,
+          nextExecution,
+          status: enabled ? 'scheduled' : 'paused',
+          permitted: enabled,
+          config
         });
-        reply = result.summary || reply;
-        executed = { type: 'run_auto_publish_now', processedCount: result.processedCount };
-        addSiteTabButton('autopublish', 'View Auto Publisher');
       }
+      executed = { type: 'schedule_auto_publish', websiteId: selectedWebsite.websiteId, hour, minute, enabled };
+      addSiteTabButton('autopublish', 'Open Auto Publisher');
+    } else if (plan.action === 'run_auto_publish_now') {
+      const savedJob = await AutomationJob.findOne({
+        owner: selectedWebsite.owner,
+        websiteId: selectedWebsite.websiteId,
+        taskType: 'auto_publish'
+      }).sort({ updatedAt: -1 }).lean();
+      const result = await runAutoPublishForWebsite({
+        owner: selectedWebsite.owner,
+        websiteId: selectedWebsite.websiteId,
+        dailyUpdateLimit: savedJob?.config?.dailyUpdateLimit ?? 10,
+        dailyDraftPublishLimit: savedJob?.config?.dailyDraftPublishLimit ?? 5,
+        gapMinutes: savedJob?.config?.gapMinutes ?? 0
+      });
+      reply = result.summary || reply;
+      executed = { type: 'run_auto_publish_now', processedCount: result.processedCount };
+      addSiteTabButton('autopublish', 'View Auto Publisher');
     } else if (plan.action === 'get_website_status') {
-      if (!selectedWebsite) {
-        reply = `Aapke account mein ${websites.length} website(s) registered hain.`;
-      } else {
-        const job = await AutomationJob.findOne({ owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId, taskType: 'auto_publish' }).lean();
-        reply = `${selectedWebsite.name} (${selectedWebsite.connectionStatus}) — Auto-Publisher: ${job ? `${job.status} (${String(job.scheduleHour).padStart(2, '0')}:${String(job.scheduleMinute).padStart(2, '0')} ${job.timezone})` : 'Not scheduled yet'}.`;
-        addSiteTabButton('overview', 'Open Website Overview');
-        addSiteTabButton('autopublish', 'Open Auto Publisher');
-      }
+      const job = await AutomationJob.findOne({ owner: selectedWebsite.owner, websiteId: selectedWebsite.websiteId, taskType: 'auto_publish' }).lean();
+      reply = `${selectedWebsite.name} (${selectedWebsite.connectionStatus}) — Auto-Publisher: ${job ? `${job.status} (${String(job.scheduleHour).padStart(2, '0')}:${String(job.scheduleMinute).padStart(2, '0')} ${job.timezone})` : 'Not scheduled yet'}.`;
+      addSiteTabButton('overview', 'Open Website Overview');
+      addSiteTabButton('autopublish', 'Open Auto Publisher');
     }
 
     res.json({
