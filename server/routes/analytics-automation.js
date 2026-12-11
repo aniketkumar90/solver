@@ -447,11 +447,23 @@ router.patch('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeR
       const effTz = updates.timezone || existing.timezone || 'UTC';
       const effStatus = updates.status || existing.status;
       if (effFreq !== 'manual' && effStatus === 'scheduled') {
-        updates.nextExecution = computeNextExecution(effFreq, effTz, new Date(), {
-          hour: input.scheduleHour ?? existing.scheduleHour ?? 9,
-          minute: input.scheduleMinute ?? existing.scheduleMinute ?? 0,
+        const effHour = input.scheduleHour ?? existing.scheduleHour ?? 9;
+        const effMinute = input.scheduleMinute ?? existing.scheduleMinute ?? 0;
+        const nowDate = new Date();
+        const computed = computeNextExecution(effFreq, effTz, nowDate, {
+          hour: effHour,
+          minute: effMinute,
           weekday: input.scheduleWeekday ?? existing.scheduleWeekday
         });
+        // If user saved the current local minute (e.g., 11:20 at 11:20:15), run in 3s today instead of tomorrow
+        const localParts = new Intl.DateTimeFormat('en-US', {
+          timeZone: effTz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).formatToParts(nowDate);
+        const curH = Number(localParts.find(p => p.type === 'hour')?.value);
+        const curM = Number(localParts.find(p => p.type === 'minute')?.value);
+        updates.nextExecution = (effFreq === 'daily' && curH === effHour && curM === effMinute)
+          ? new Date(nowDate.getTime() + 3000)
+          : computed;
       }
     }
     const updated = await AutomationJob.findOneAndUpdate(

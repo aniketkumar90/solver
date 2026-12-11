@@ -527,13 +527,27 @@ export async function generateAiPostOptimization({
           }
           const origTitle = String(item.title || '').replace(/&#038;/g, '&').trim();
           const aiTitle = String(parsed.title || origTitle).replace(/&#038;/g, '&').trim();
-          const finalTitle = origTitle.length >= 40 && origTitle.length <= 70
+          let finalTitle = origTitle.length >= 40 && origTitle.length <= 70
             ? refreshOutdatedContentDates(origTitle, now)
             : refreshOutdatedContentDates(aiTitle, now);
+          if (finalTitle.length > 75) {
+            finalTitle = finalTitle.slice(0, 72).replace(/\s+\S*$/, '').trim();
+          }
+          let finalMetaTitle = refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now);
+          if (finalMetaTitle.length > 75) {
+            finalMetaTitle = finalMetaTitle.slice(0, 72).replace(/\s+\S*$/, '').trim();
+          }
+          let finalMetaDesc = refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now);
+          if (finalMetaDesc.length < 80) {
+            finalMetaDesc = `${finalTitle} — Complete ${currentYear} admission guide covering eligibility, fees, courses, and important dates.`;
+          }
+          if (finalMetaDesc.length > 165) {
+            finalMetaDesc = `${finalMetaDesc.slice(0, 162).replace(/\s+\S*$/, '').trim()}...`;
+          }
           optimized = {
             title: finalTitle,
-            metaTitle: refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now),
-            metaDescription: refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now),
+            metaTitle: finalMetaTitle,
+            metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
             content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl)),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()

@@ -119,8 +119,12 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
         setRunning(true);
         const r = await api.post(`/websites/${websiteId}/auto-publish/run-due`);
         if (r.data?.executed) {
-          const summary = r.data.execution?.summary || 'Scheduled Auto-Publisher batch completed.';
-          setNotice(summary);
+          const exec = r.data.execution;
+          if (exec?.status === 'failed') {
+            setError(exec.error || exec.summary || 'Scheduled Auto-Publisher run failed.');
+          } else {
+            setNotice(exec?.summary || 'Scheduled Auto-Publisher batch completed.');
+          }
           await load();
         }
       } catch (err) {
