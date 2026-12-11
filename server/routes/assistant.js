@@ -35,9 +35,16 @@ function deterministicFallbackPlan(message) {
   const m = String(message || '').toLowerCase();
   const isQuestion = /\b(kaha|kahan|kidhar|kaise|kya|where|how|what|explain|batao|bataiye)\b|\?/i.test(m);
 
-  if (/\b(add|new|naya|nayi)\b.*\b(web|website|site)\b/i.test(m)) {
-    return { action: 'navigate', params: { target: 'add_website' }, reply: 'Nayi website add karne ke liye left sidebar mein "Add Website" page par ja sakte hain. Neeche button par click karein.' };
-  }
+    if (/\b(kya\s*kya|kaise|steps|process|how\s*to)\b/i.test(m) && /\b(add|connect|jod|jode)\b/i.test(m)) {
+      return {
+        action: 'navigate',
+        params: { target: 'add_website' },
+        reply: 'Nayi website add karne ke 5 simple steps hain: (1) Add Website par click karein, (2) Website Name aur Main URL daalein, (3) Optional Staging/Dev environment add karein, (4) Technology (Frontend/Backend/CMS) select karein, (5) Checks & Review karke Save kar dein. Uske baad Connections tab se apna plugin/API token connect kar sakte hain.'
+      };
+    }
+    if (/\b(add|new|naya|nayi)\b.*\b(web|website|site)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'add_website' }, reply: 'Nayi website add karne ke liye left sidebar mein "Add Website" page par ja sakte hain. Neeche button par click karein.' };
+    }
 
   // Questions MUST never mutate anything
   if (isQuestion) {
@@ -229,7 +236,6 @@ async function planWithGroq(message, context) {
           model,
           temperature: 0.2,
           max_tokens: 500,
-          response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: systemPrompt },
             ...(context.history || []).slice(-4),
