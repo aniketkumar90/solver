@@ -64,11 +64,50 @@ function deterministicFallbackPlan(message) {
     if (/\b(search\s*console|gsc)\b/i.test(m)) {
       return { action: 'navigate', params: { target: 'search_console' }, reply: 'Google Search Console data aur sync "Search Console" page par milta hai.' };
     }
-    if (/\b(audit|audits|seo)\b/i.test(m)) {
+    if (/\b(add\s*website|new\s*website|naya\s*website|website\s*add)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'add_website' }, reply: 'Nayi website add karne ke liye left sidebar mein "Add Website" page par ja sakte hain.' };
+    }
+    if (/\b(audit|audits|seo\s*check|monitoring)\b/i.test(m)) {
       return { action: 'navigate', params: { target: 'audits' }, reply: 'SEO Audits left sidebar mein "SEO Audits" (ya Admin mein "SEO Monitoring") page par hote hain. Neeche button par click karke seedha ja sakte hain.' };
     }
-    if (/\b(connect|token|plugin)\b/i.test(m)) {
+    if (/\b(keyword|keywords)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'keywords' }, reply: 'Keywords aur auto-discover "Keywords" page par milte hain.' };
+    }
+    if (/\b(analytics|ga4|traffic)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'analytics' }, reply: 'Website traffic aur GA4 data "Analytics" page par dikhta hai.' };
+    }
+    if (/\b(date|dates|deadline)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'dates' }, reply: 'Admission dates aur Date Intelligence "Date Intelligence" page par milta hai.' };
+    }
+    if (/\b(history|update\s*history)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'history' }, reply: 'Saare content updates ki history "Update History" page par milti hai.' };
+    }
+    if (/\b(backup|backups|snapshot)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'backups' }, reply: 'Backups aur content snapshots "Backups" page par milte hain.' };
+    }
+    if (/\b(notification|notifications|alert|alerts)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'notifications' }, reply: 'Saare alerts aur execution notices "Notifications" page par dikhte hain.' };
+    }
+    if (/\b(credential|vault|password|api\s*key|secret)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'credentials' }, reply: 'Website credentials aur API keys "Credential Vault" tab mein manage hoti hain.' };
+    }
+    if (/\b(environment|environments|staging|production)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'environments' }, reply: 'Production aur staging environments "Environments" tab mein manage hote hain.' };
+    }
+    if (/\b(connect|connection|token|plugin)\b/i.test(m)) {
       return { action: 'navigate', params: { target: 'connections' }, reply: 'Website connector aur API setup "Connections" tab mein hota hai.' };
+    }
+    if (/\b(user|users|role|team)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'users' }, reply: 'Users aur roles "Users" page se manage hote hain.' };
+    }
+    if (/\b(system\s*health|database|mongo|atlas)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'system_health' }, reply: 'Database aur system health diagnostics "System Health" page par milte hain.' };
+    }
+    if (/\b(profile|account)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'profile' }, reply: 'Aapki account details "Profile" page par hain.' };
+    }
+    if (/\b(setting|settings)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'settings' }, reply: 'Settings left sidebar ke "Settings" page par milti hain.' };
     }
   }
 
@@ -150,7 +189,7 @@ async function planWithGroq(message, context) {
     '3. Keep replies concise, helpful, and in Hinglish.',
     'Return ONLY valid JSON with keys: action, params, reply, websiteName (optional if user named a website).',
     'Allowed actions:',
-    '- "navigate": params { target: "autopublish"|"blogs"|"rules"|"connections"|"environments"|"credentials"|"automation"|"settings"|"overview"|"audits"|"search_console"|"analytics"|"keywords"|"websites" }',
+    '- "navigate": params { target: "autopublish"|"blogs"|"rules"|"connections"|"environments"|"credentials"|"automation"|"settings"|"overview"|"audits"|"search_console"|"analytics"|"keywords"|"websites"|"add_website"|"dates"|"history"|"backups"|"notifications"|"profile"|"users"|"system_health" }',
     '- "explain_rules": params {}',
     '- "update_ai_rules": params { mode?: "auto"|"education"|"custom", niche?: string, tone?: "human_counselor"|"professional"|"friendly"|"editorial", introMaxWords?: number, fallbackLinksHeading?: string, customInstructions?: string }',
     '- "schedule_auto_publish": params { scheduleHour?: number (0-23), scheduleMinute?: number (0-59), dailyUpdateLimit?: number (0-25), dailyDraftPublishLimit?: number (0-25), gapMinutes?: number (0-240), enabled?: boolean, timezone?: string }',
@@ -281,7 +320,15 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
         search_console: req.user.role === 'super_admin' ? '/admin/integrations' : '/app/search-console',
         analytics: '/app/analytics',
         keywords: '/app/keywords',
-        websites: req.user.role === 'super_admin' ? '/admin/websites' : '/app/websites'
+        websites: req.user.role === 'super_admin' ? '/admin/websites' : '/app/websites',
+        add_website: '/app/add-website',
+        dates: '/app/dates',
+        history: '/app/history',
+        backups: req.user.role === 'super_admin' ? '/admin/backups' : '/app/backups',
+        notifications: req.user.role === 'super_admin' ? '/admin/notifications' : '/app/notifications',
+        profile: req.user.role === 'super_admin' ? '/admin/profile' : '/app/profile',
+        users: req.user.role === 'super_admin' ? '/admin/users' : '/app/profile',
+        system_health: req.user.role === 'super_admin' ? '/admin/system-health' : '/app'
       };
       if (globalRoutes[t]) {
         actions.push({ label: `Open ${t.replaceAll('_', ' ')}`, path: globalRoutes[t] });
