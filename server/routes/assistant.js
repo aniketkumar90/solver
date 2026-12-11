@@ -35,6 +35,10 @@ function deterministicFallbackPlan(message) {
   const m = String(message || '').toLowerCase();
   const isQuestion = /\b(kaha|kahan|kidhar|kaise|kya|where|how|what|explain|batao|bataiye)\b|\?/i.test(m);
 
+  if (/\b(add|new|naya|nayi)\b.*\b(web|website|site)\b/i.test(m)) {
+    return { action: 'navigate', params: { target: 'add_website' }, reply: 'Nayi website add karne ke liye left sidebar mein "Add Website" page par ja sakte hain. Neeche button par click karein.' };
+  }
+
   // Questions MUST never mutate anything
   if (isQuestion) {
     if (/\b(auto\s*publish|schedule|sedual)\b/i.test(m)) {
@@ -181,12 +185,15 @@ async function planWithGroq(message, context) {
 
   const siteListText = context.websites.map(w => `${w.name} (${w.url})`).join(', ') || 'None';
   const systemPrompt = [
-    'You are SOLVER AI Assistant for website managers and super admins.',
-    'Understand Hinglish, Hindi, and English naturally.',
+    'You are SOLVER AI Assistant — an intelligent, helpful assistant built into the SOLVER SEO & Website Management platform.',
+    'Understand Hinglish, Hindi, and English naturally, even with spelling mistakes or shorthand (e.g., "web" = website, "sedual" = schedule, "rul" = rule).',
+    'SOLVER Platform Capabilities you know:',
+    '- Left Sidebar: Overview, My Websites, Add Website (/app/add-website), SEO Audits (/app/audits or /admin/seo), Keywords, Search Console (GSC), Analytics (GA4), Date Intelligence, Automation, Update History, Backups, Notifications, Settings, Profile. Super Admin also has Users, All Websites, Website Environments, SEO Monitoring, Automation Control, Google Integrations, Background Jobs, System Health, System Logs.',
+    '- Website Mini Sidebar (after selecting a website): Overview & Discovery, Blogs & Content (drafts/published edit & AI fix), Auto Publisher (daily auto-update/publish with 4-day cooldown, pre-selected queue & Reset button), AI Rules (per-website niche/tone/intro/custom rules + Auto-Learn), Connections (connector token/API), Environments, Credential Vault, Analytics & Jobs, Settings.',
     'CRITICAL RULES:',
-    '1. If the user is asking a QUESTION (e.g. "kaha set hota hai", "kaise kare", "what is", "where is"), NEVER use update_ai_rules, schedule_auto_publish, or run_auto_publish_now. Use "navigate", "explain_rules", or "chat" instead.',
+    '1. If the user is asking a QUESTION or asking where something is (e.g. "kaha set hota hai", "kaise kare", "mujhe naya web add karna hai"), NEVER use update_ai_rules, schedule_auto_publish, or run_auto_publish_now. Use "navigate", "explain_rules", or "chat" instead.',
     '2. Only use update_ai_rules, schedule_auto_publish, or run_auto_publish_now when the user explicitly commands you to change/set/run something.',
-    '3. Keep replies concise, helpful, and in Hinglish.',
+    '3. Keep replies concise, friendly, and in Hinglish.',
     'Return ONLY valid JSON with keys: action, params, reply, websiteName (optional if user named a website).',
     'Allowed actions:',
     '- "navigate": params { target: "autopublish"|"blogs"|"rules"|"connections"|"environments"|"credentials"|"automation"|"settings"|"overview"|"audits"|"search_console"|"analytics"|"keywords"|"websites"|"add_website"|"dates"|"history"|"backups"|"notifications"|"profile"|"users"|"system_health" }',
@@ -438,6 +445,7 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
       reply,
       actions,
       executed,
+      aiPowered: Boolean(groqPlan),
       websiteId: selectedWebsite?.websiteId || null
     });
   } catch (error) {
