@@ -13,12 +13,19 @@ import {
   WebsiteCredential,
   WebsiteEnvironment,
   WebsiteIntegration,
-  WebsitePage
+  WebsitePage,
+  WebsiteSetting
 } from '../models/index.js';
 import { allowRoles, authenticate } from '../middleware/auth.js';
 import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { computeNextExecution, executeAutomationJob, validateTimezone } from '../automation/scheduler.js';
 import { buildAutoPublishPlan, runAutoPublishForWebsite } from '../automation/auto-publisher.js';
+import { DEFAULT_AI_RULES, learnWebsiteAiRulesFromPosts } from '../seo/ai-writer.js';
+import { ConnectorManager } from '../integrations/website-connectors/connector-manager/index.js';
+import { resolveActiveCredentialSecret } from '../integrations/website-connectors/credential-service.js';
+import { SafeApiHttpClient } from '../integrations/website-connectors/security/safe-api-http.js';
+
+const aiRulesConnectorManager = new ConnectorManager();
 
 const router = Router();
 const writeRoles = allowRoles('website_manager', 'super_admin');
@@ -370,6 +377,140 @@ router.post('/websites/:websiteId/auto-publish/plan/reset', authenticate, writeR
       );
     }
     res.json({ ...plan, replacedRemoteId: remoteId || null, excludedCount: nextExcluded.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const aiRulesSchema = z.object({
+  mode: z.enum(['auto', 'education', 'custom']).default('auto'),
+  niche: z.string().trim().max(160).default(''),
+  tone: z.enum(['human_counselor', 'professional', 'friendly', 'editorial']).default('human_counselor'),
+  introMaxWords: z.number().int().min(55).max(140).default(95),
+  noLinksInIntro: z.boolean().default(true),
+  internalLinksInBodyOnly: z.boolean().default(true),
+  fallbackLinksHeading: z.string().trim().max(120).default(''),
+  latestUpdatesStyle: z.enum(['short_2_sentences', 'key_takeaways', 'none']).default('short_2_sentences'),
+  faqEnrichment: z.boolean().default(true),
+  customInstructions: z.string().trim().max(1000).default('')
+}).strict();
+
+router.get('/websites/:websiteId/ai-rules', authenticate, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const setting = await WebsiteSetting.findOne({ owner: website.owner, websiteId: website.websiteId }).lean();
+    const saved = setting?.configuration?.aiRules || {};
+    const isEduDefault = /(?:dleducationconnect|university|college|education|distance)/i.test(`${website.url || ''} ${website.name || ''}`);
+    const rules = {
+      ...DEFAULT_AI_RULES,
+      ...(isEduDefault ? { mode: 'education', niche: 'Distance Education, Universities & Courses', fallbackLinksHeading: 'Students can check some other courses' } : {}),
+      ...saved
+    };
+    res.json({ websiteId: website.websiteId, rules });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/websites/:websiteId/ai-rules', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const input = aiRulesSchema.parse(req.body || {});
+    const existing = await WebsiteSetting.findOne({ owner: website.owner, websiteId: website.websiteId }).lean();
+    const prevRules = existing?.configuration?.aiRules || {};
+    const nextRules = {
+      ...DEFAULT_AI_RULES,
+      ...prevRules,
+      ...input
+    };
+    const nextConfig = {
+      ...(existing?.configuration || { seo: {}, connector: { status: 'setup_required' }, automation: { enabled: false } }),
+      aiRules: nextRules
+    };
+    await WebsiteSetting.findOneAndUpdate(
+      { owner: website.owner, websiteId: website.websiteId },
+      { $set: { owner: website.owner, websiteId: website.websiteId, configuration: nextConfig } },
+      { upsert: true, new: true }
+    );
+    await SystemLog.create({
+      actor: req.user._id,
+      action: 'website.ai_rules_updated',
+      targetType: 'Website',
+      targetId: website.websiteId,
+      details: { mode: nextRules.mode, niche: nextRules.niche }
+    });
+    res.json({ ok: true, rules: nextRules });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/ai-rules/learn', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const integration = await WebsiteIntegration.findOne({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      provider: { $in: ['solver_connector', 'wordpress', 'shopify', 'wix', 'webflow', 'custom_rest', 'custom_graphql'] },
+      status: { $in: ['connected', 'partial'] }
+    }).sort({ updatedAt: -1 }).lean();
+    if (!integration) {
+      return res.status(400).json({ error: 'Connect your website first so SOLVER can read published posts and learn its layout.' });
+    }
+    const adapter = aiRulesConnectorManager.forIntegration(integration.provider);
+    if (!adapter) return res.status(400).json({ error: 'Connector adapter is unavailable.' });
+
+    const httpClient = new SafeApiHttpClient({ timeoutMs: 20000 });
+    const secretResolver = async () => {
+      if (integration.authMethod === 'none') return null;
+      const cred = await WebsiteCredential.findOne({
+        owner: website.owner,
+        websiteId: website.websiteId,
+        environmentId: integration.environmentId,
+        status: 'active',
+        ...(integration.integrationKey ? { integrationKey: integration.integrationKey } : {})
+      }).sort({ updatedAt: -1 }).lean();
+      if (!cred) return null;
+      return resolveActiveCredentialSecret({
+        owner: website.owner,
+        websiteId: website.websiteId,
+        environmentId: cred.environmentId,
+        integrationKey: cred.integrationKey,
+        keyName: cred.keyName
+      });
+    };
+
+    const list = await adapter.readContentList({ integration, secretResolver, httpClient, contentType: 'posts' });
+    const sampleItems = (Array.isArray(list) ? list : [])
+      .filter(x => String(x.status || '').toLowerCase() === 'published')
+      .slice(0, 3);
+    const details = await Promise.all(sampleItems.map(it =>
+      adapter.readContentDetail({ integration, secretResolver, httpClient, contentType: 'posts', remoteId: it.remoteId })
+        .then(d => d.fields || d || it)
+        .catch(() => it)
+    ));
+    const learned = learnWebsiteAiRulesFromPosts(details, website.url);
+    const existing = await WebsiteSetting.findOne({ owner: website.owner, websiteId: website.websiteId }).lean();
+    const prevRules = existing?.configuration?.aiRules || {};
+    const nextRules = {
+      ...DEFAULT_AI_RULES,
+      ...prevRules,
+      ...learned,
+      customInstructions: prevRules.customInstructions || ''
+    };
+    const nextConfig = {
+      ...(existing?.configuration || { seo: {}, connector: { status: 'setup_required' }, automation: { enabled: false } }),
+      aiRules: nextRules
+    };
+    await WebsiteSetting.findOneAndUpdate(
+      { owner: website.owner, websiteId: website.websiteId },
+      { $set: { owner: website.owner, websiteId: website.websiteId, configuration: nextConfig } },
+      { upsert: true, new: true }
+    );
+    res.json({ ok: true, rules: nextRules });
   } catch (error) {
     next(error);
   }

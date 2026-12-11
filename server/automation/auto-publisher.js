@@ -4,7 +4,8 @@ import {
   GscMetric,
   SystemLog,
   WebsiteCredential,
-  WebsiteIntegration
+  WebsiteIntegration,
+  WebsiteSetting
 } from '../models/index.js';
 import { ConnectorManager } from '../integrations/website-connectors/connector-manager/index.js';
 import { resolveActiveCredentialSecret } from '../integrations/website-connectors/credential-service.js';
@@ -332,6 +333,8 @@ export async function runAutoPublishForWebsite({
     query: { $nin: ['', '__DAILY_TOTAL__'] }
   }).sort({ impressions: -1 }).limit(10).lean();
   const gscQueries = [...new Set(gscRows.map(x => x.query).filter(Boolean))];
+  const settingDoc = await WebsiteSetting.findOne({ owner, websiteId }).lean().catch(() => null);
+  const aiRules = settingDoc?.configuration?.aiRules || null;
 
   const results = [];
   let updatedPublishedCount = 0;
@@ -365,6 +368,7 @@ export async function runAutoPublishForWebsite({
           internalLinks,
           siteBaseUrl: integration.baseUrl,
           publish: true,
+          aiRules,
           httpClient
         });
         if (requireAi && !aiResult.usedAi) {

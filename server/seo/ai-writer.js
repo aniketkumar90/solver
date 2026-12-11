@@ -139,7 +139,71 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
   return out;
 }
 
-function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', categoryType = 'University') {
+export const DEFAULT_AI_RULES = {
+  mode: 'auto', // 'auto' | 'education' | 'custom'
+  niche: '',
+  tone: 'human_counselor', // 'human_counselor' | 'professional' | 'friendly' | 'editorial'
+  introMaxWords: 95,
+  noLinksInIntro: true,
+  internalLinksInBodyOnly: true,
+  fallbackLinksHeading: '',
+  latestUpdatesStyle: 'short_2_sentences', // 'short_2_sentences' | 'key_takeaways' | 'none'
+  faqEnrichment: true,
+  customInstructions: '',
+  learnedProfile: null,
+  learnedAt: null
+};
+
+export function learnWebsiteAiRulesFromPosts(posts = [], siteBaseUrl = '') {
+  const sampleText = posts
+    .map(p => `${p.title || ''} ${p.focusKeyword || ''} ${String(p.content || p.contentHtml || '').replace(/<[^>]+>/g, ' ').slice(0, 600)}`)
+    .join(' ');
+  const isEdu = /(?:university|college|distance|admission|course|education|dleducationconnect|ugc-deb|b\.?sc|m\.?sc|mba|bba|bca|mca)/i.test(`${siteBaseUrl} ${sampleText}`);
+  const isTech = /(?:software|saas|api|react|node|cloud|developer|ai|javascript|python|app)/i.test(sampleText);
+  const isEcom = /(?:price|buy|shop|cart|product|shipping|review|discount|store)/i.test(sampleText);
+  const detectedNiche = isEdu
+    ? 'Distance Education, Universities & Courses'
+    : (isTech ? 'Technology, Software & SaaS' : (isEcom ? 'E-commerce & Product Guides' : 'General Informational Blog'));
+
+  const allHeadings = [];
+  const introWordCounts = [];
+  for (const p of posts) {
+    const html = String(p.content || p.contentHtml || p.body || '');
+    const hs = [...html.matchAll(/<h[23][^>]*>([\s\S]*?)<\/h[23]>/gi)]
+      .map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    allHeadings.push(...hs);
+    const firstH = html.search(/<h[23][^>]*>/i);
+    const intro = (firstH > 0 ? html.slice(0, firstH) : html.slice(0, 900)).replace(/<[^>]+>/g, ' ').trim();
+    const wc = intro.split(/\s+/).filter(Boolean).length;
+    if (wc > 15) introWordCounts.push(wc);
+  }
+  const avgIntroWords = introWordCounts.length
+    ? Math.max(60, Math.min(115, Math.round(introWordCounts.reduce((a, b) => a + b, 0) / introWordCounts.length)))
+    : 95;
+  const hasLatestUpdates = allHeadings.some(h => /latest\s+update/i.test(h));
+  const hasFaqs = allHeadings.some(h => /faq|frequently asked/i.test(h));
+
+  return {
+    mode: isEdu ? 'education' : 'custom',
+    niche: detectedNiche,
+    introMaxWords: isEdu ? 95 : avgIntroWords,
+    latestUpdatesStyle: (isEdu || hasLatestUpdates) ? 'short_2_sentences' : 'key_takeaways',
+    faqEnrichment: true,
+    fallbackLinksHeading: isEdu ? 'Students can check some other courses' : 'Related articles you may find helpful',
+    learnedProfile: {
+      detectedNiche,
+      sampleCount: posts.length,
+      avgIntroWords,
+      hasLatestUpdates,
+      hasFaqs,
+      commonHeadings: [...new Set(allHeadings)].slice(0, 10)
+    },
+    learnedAt: new Date().toISOString()
+  };
+}
+
+function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', categoryType = 'University', customHeading = '') {
   const base = String(siteBaseUrl || '').replace(/\/+$/, '');
   if (!base || !Array.isArray(internalLinks) || !internalLinks.length) return html;
   let out = String(html || '');
@@ -181,10 +245,11 @@ function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', ca
     }
   }
 
-  if (existingInternalCount + added < 2 && usedCandidates.length > 0 && !/Students can check(?: out)? some other/i.test(bodyPart)) {
+  if (existingInternalCount + added < 2 && usedCandidates.length > 0 && !/Students can check(?: out)? some other|Related articles/i.test(bodyPart)) {
     const picks = usedCandidates.slice(0, Math.min(3, 3 - (existingInternalCount + added)));
     const labelNoun = categoryType === 'Courses' ? 'courses' : 'universities';
-    const linksBlock = `\n<h3><strong>Students can check some other ${labelNoun}</strong></h3>\n<ul>\n${picks.map(p => `<li><p style="text-align: justify;"><a href="${p.url}" target="_blank" rel="noopener noreferrer">${p.label}</a></p></li>`).join('\n')}\n</ul>\n`;
+    const headingText = String(customHeading || '').trim() || `Students can check some other ${labelNoun}`;
+    const linksBlock = `\n<h3><strong>${headingText}</strong></h3>\n<ul>\n${picks.map(p => `<li><p style="text-align: justify;"><a href="${p.url}" target="_blank" rel="noopener noreferrer">${p.label}</a></p></li>`).join('\n')}\n</ul>\n`;
     bodyPart = `${bodyPart.trimEnd()}${linksBlock}`;
   }
 
@@ -381,6 +446,7 @@ export async function generateAiPostOptimization({
   internalLinks = [],
   siteBaseUrl = '',
   publish = true,
+  aiRules = null,
   httpClient = new SafeApiHttpClient(),
   env = process.env
 }) {
@@ -415,20 +481,36 @@ export async function generateAiPostOptimization({
       const sourceHrefMatch = (latestMatch?.[0] || rawHtml).match(/href=["'](https?:\/\/[^"']+)["']/i);
       const sourceHref = sourceHrefMatch ? sourceHrefMatch[1] : '';
 
+      const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
+      const isEducationSite = effRules.mode === 'education' || (effRules.mode === 'auto' && /(?:university|college|distance|admission|course|education|dleducationconnect|b\.?sc|m\.?sc|mba|bba|bca|mca)/i.test(`${siteBaseUrl} ${item.title || ''} ${effRules.niche || ''}`));
+      const introWordCap = Math.max(55, Math.min(140, Number(effRules.introMaxWords) || 95));
+      const introMinWords = Math.max(45, introWordCap - 20);
+      const toneLabel = effRules.tone === 'professional'
+        ? 'clear, authoritative editorial'
+        : (effRules.tone === 'friendly' ? 'warm, approachable, helpful' : (effRules.tone === 'editorial' ? 'concise, journalistic' : 'natural human Indian education counselor'));
+
       const prompt = [
-        `You are an expert human SEO editor for dleducationconnect.in. Optimize this ${bp.type} blog post for ${currentYear} freshness (Today is ${todayLabel}) WITHOUT deleting or shortening existing sections/tables/headings.`,
+        `You are an expert human SEO editor${siteBaseUrl ? ` for ${siteBaseUrl}` : ''}. Optimize this ${isEducationSite ? bp.type : (effRules.niche || 'website')} blog post for ${currentYear} freshness (Today is ${todayLabel}) WITHOUT deleting or shortening existing sections/tables/headings.`,
         `Return ONLY valid JSON with keys: title, metaTitle, metaDescription, focusKeyword, introHtml, latestUpdateText, newFaqItems, summary.`,
-        `Detected Category: ${bp.type}`,
+        `Detected Category: ${isEducationSite ? bp.type : (effRules.niche || 'General')}`,
+        `Writing Tone: ${toneLabel}`,
         `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
         `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years (< ${currentYear}) to ${currentYear} and strip HTML entities like &#038;).`,
-        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) natural, human-written <p style="text-align: justify;">...</p> paragraph of 75-95 words (STRICTLY 6 to 7 lines max, NEVER more than 95 words, NEVER 2 paragraphs, and NO <a> links or clickable URLs inside the intro). Write like a real Indian education counselor in clear, simple language—NEVER use robotic AI buzzwords ("evolving rapidly", "democratize", "cutting-edge", "unmatched flexibility", "powerhouse"). Vary sentence order and synonyms across posts (commenced/opened/invited, applicants/learners/candidates, deadline/closing date). ${bp.type === 'Courses' ? `Follow the BSc ZBC Distance Education style: explain what the course is, which students it suits, and state that ${currentYear} admission is open with the official or tentative (*) last date (e.g. ${futureLabel}*).` : `Follow the Madras University Distance Education style: cover the university's ${currentYear} UG, PG, Diploma & Certificate admissions, key recognition/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword and 1-2 trending Google/GSC keywords (${combinedQueries.slice(0, 4).join(', ') || 'none'}) naturally.` ,
-        `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Vary the phrasing and word order naturally using synonyms (started/opened/underway, candidates/learners/applicants, last date/closing date) so every university/course post sounds unique while staying super simple — e.g. "Admissions at [Name] are open for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`,
+        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) natural, human-written <p style="text-align: justify;">...</p> paragraph of ${introMinWords}-${introWordCap} words (STRICTLY 6 to 7 lines max, NEVER more than ${introWordCap} words, NEVER 2 paragraphs${effRules.noLinksInIntro !== false ? ', and NO <a> links or clickable URLs inside the intro' : ''}). Write in clear, simple ${toneLabel} language—NEVER use robotic AI buzzwords ("evolving rapidly", "democratize", "cutting-edge", "unmatched flexibility", "powerhouse"). ${isEducationSite ? (bp.type === 'Courses' ? `Follow the BSc ZBC Distance Education style: explain what the course is, which students it suits, and state that ${currentYear} admission is open with the official or tentative (*) last date (e.g. ${futureLabel}*).` : `Follow the Madras University Distance Education style: cover the university's ${currentYear} UG, PG, Diploma & Certificate admissions, key recognition/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`) : `Summarize what the article covers for ${currentYear} readers, why it matters, and match the website's own style (${effRules.learnedProfile?.commonHeadings?.slice(0, 4).join(', ') || 'existing headings'}).`} Include focusKeyword and 1-2 trending Google/GSC keywords (${combinedQueries.slice(0, 4).join(', ') || 'none'}) naturally.`,
+        effRules.latestUpdatesStyle === 'none'
+          ? `3. LATEST UPDATES: Return latestUpdateText as "" (empty string).`
+          : (isEducationSite
+            ? `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Vary the phrasing and word order naturally using synonyms (started/opened/underway, candidates/learners/applicants, last date/closing date) — e.g. "Admissions at [Name] are open for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`
+            : `3. SHORT KEY UPDATE (latestUpdateText): Return ONLY 1-2 short, plain sentences (max 28 words total, NO HTML tags) highlighting what is updated for ${currentYear}.`),
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
-        `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
-        `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending student questions not already covered in the article (e.g., assignment, practical, student portal, scholarship, or exam validity). Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
-        internalLinks.length ? `7. INTERNAL LINKING: Do NOT put links or mention unrelated courses/universities inside introHtml or newFaqItems. Keep FAQs strictly focused on this post's topic.` : '',
-        `8. 100% PLAGIARISM-FREE ORIGINAL WRITING: Write all new/updated text (introHtml, latestUpdateText, newFaqItems, metaDescription) in completely fresh, original human sentences from scratch. NEVER copy-paste sentences verbatim from the existing intro, university brochures, or external sites.`,
+        `5. META DESCRIPTION: 125-160 chars including focusKeyword.`,
+        effRules.faqEnrichment === false
+          ? `6. FAQs: Return newFaqItems as [].`
+          : `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending reader questions not already covered in the article. Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
+        internalLinks.length ? `7. INTERNAL LINKING: Do NOT put links or mention unrelated topics inside introHtml or newFaqItems. Keep FAQs strictly focused on this post's topic.` : '',
+        `8. 100% PLAGIARISM-FREE ORIGINAL WRITING: Write all new/updated text in completely fresh, original human sentences from scratch. NEVER copy-paste sentences verbatim.`,
+        effRules.customInstructions ? `9. WEBSITE-SPECIFIC CUSTOM RULES: ${String(effRules.customInstructions).slice(0, 800)}` : '',
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
         `Current Meta Description: ${item.metaDescription || item.excerpt || ''}`,
@@ -535,10 +617,10 @@ export async function generateAiPostOptimization({
             .trim();
           const introWords = rawIntroText.split(/\s+/).filter(Boolean);
           let cappedIntroText = rawIntroText;
-          if (introWords.length > 98) {
-            const sliced = introWords.slice(0, 95).join(' ');
+          if (introWords.length > introWordCap + 3) {
+            const sliced = introWords.slice(0, introWordCap).join(' ');
             const lastStop = Math.max(sliced.lastIndexOf('.'), sliced.lastIndexOf('!*'), sliced.lastIndexOf('*'));
-            cappedIntroText = lastStop > 250 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.replace(/[,\s]+$/, '')}.`;
+            cappedIntroText = lastStop > 200 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.replace(/[,\s]+$/, '')}.`;
           }
           const cleanIntro = ensureJustifiedParagraphs(`<p style="text-align: justify;">${cappedIntroText}</p>`);
           if (firstHeadingIdx > 0) {
@@ -607,7 +689,7 @@ export async function generateAiPostOptimization({
             metaTitle: finalMetaTitle,
             metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type)),
+            content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type, effRules.fallbackLinksHeading)),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
           usedAi = true;

@@ -12,7 +12,8 @@ import {
   UpdateHistory,
   Website,
   WebsiteEnvironment,
-  WebsiteIntegration
+  WebsiteIntegration,
+  WebsiteSetting
 } from '../models/index.js';
 import { buildDeterministicSeoFix } from '../seo/optimizer.js';
 import { generateAiPostOptimization } from '../seo/ai-writer.js';
@@ -208,7 +209,7 @@ export function createContentProposalsRouter({
         remoteId: req.params.remoteId
       });
       const fields = detail.fields || detail || {};
-      const [gscRows, listItems] = await Promise.all([
+      const [gscRows, listItems, settingDoc] = await Promise.all([
         GscMetric.find({
           owner: scope.website.owner,
           websiteId: scope.website.websiteId,
@@ -219,7 +220,8 @@ export function createContentProposalsRouter({
           secretResolver: makeSecretResolver(scope),
           httpClient: apiHttpClientFactory(req),
           contentType: body.contentType
-        }).catch(() => [])
+        }).catch(() => []),
+        WebsiteSetting.findOne({ owner: scope.website.owner, websiteId: scope.website.websiteId }).lean().catch(() => null)
       ]);
       const gscQueries = [...new Set(gscRows.map(x => x.query).filter(Boolean))];
       const internalLinks = (Array.isArray(listItems) ? listItems : [])
@@ -232,6 +234,7 @@ export function createContentProposalsRouter({
         internalLinks,
         siteBaseUrl: scope.website.url,
         publish: body.publish,
+        aiRules: settingDoc?.configuration?.aiRules || null,
         httpClient: apiHttpClientFactory(req)
       });
 
