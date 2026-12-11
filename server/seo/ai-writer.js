@@ -408,7 +408,7 @@ export async function generateAiPostOptimization({
         `Existing Headings (keep ALL intact): ${bp.existingHeadings.join(' | ') || 'None'}`,
         `Strict Rules:`,
         `1. DO NOT SHORTEN TITLES OR HEADINGS: Keep the original title/metaTitle intact if it is <= 70 chars (only update old years (< ${currentYear}) to ${currentYear} and strip HTML entities like &#038;).`,
-        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) rich, well-paced <p style="text-align: justify;">...</p> paragraph of 105-135 words (6 to 8 lines, NEVER 2 paragraphs, and NO <a> links or clickable URLs inside the intro) with natural human word variety and varied sentence order (use synonyms like commenced/opened/invited, applicants/learners/candidates, deadline/closing date, session/cycle — never copy-paste the same template across posts). ${bp.type === 'Courses' ? `Cover the course admission overview, key eligibility/career scope, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).` : `Cover the university's UG, PG, Diploma & Certificate (and main courses offered) admission for ${currentYear}, accreditation/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword and naturally weave 1-2 trending Google/GSC keywords (${combinedQueries.slice(0, 4).join(', ') || 'none'}) where relevant.`,
+        `2. SINGLE PARAGRAPH INTRO ONLY (introHtml): Write EXACTLY ONE (1) natural, human-written <p style="text-align: justify;">...</p> paragraph of 75-95 words (STRICTLY 6 to 7 lines max, NEVER more than 95 words, NEVER 2 paragraphs, and NO <a> links or clickable URLs inside the intro). Write like a real Indian education counselor in clear, simple language—NEVER use robotic AI buzzwords ("evolving rapidly", "democratize", "cutting-edge", "unmatched flexibility", "powerhouse"). Vary sentence order and synonyms across posts (commenced/opened/invited, applicants/learners/candidates, deadline/closing date). ${bp.type === 'Courses' ? `Follow the BSc ZBC Distance Education style: explain what the course is, which students it suits, and state that ${currentYear} admission is open with the official or tentative (*) last date (e.g. ${futureLabel}*).` : `Follow the Madras University Distance Education style: cover the university's ${currentYear} UG, PG, Diploma & Certificate admissions, key recognition/highlights, and the official or tentative (*) admission last date (e.g. ${futureLabel}*).`} Include focusKeyword and 1-2 trending Google/GSC keywords (${combinedQueries.slice(0, 4).join(', ') || 'none'}) naturally.` ,
         `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 28 words total, NO HTML tags, NO long paragraph). Vary the phrasing and word order naturally using synonyms (started/opened/underway, candidates/learners/applicants, last date/closing date) so every university/course post sounds unique while staying super simple — e.g. "Admissions at [Name] are open for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`,
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
@@ -514,9 +514,19 @@ export async function generateAiPostOptimization({
         if (parsed.title && aiIntro) {
           let mergedContent = rawHtml;
           const firstParaM = String(aiIntro).trim().match(/<p[^>]*>[\s\S]*?<\/p>/i);
-          const rawSingleIntro = firstParaM ? firstParaM[0] : `<p style="text-align: justify;">${String(aiIntro).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}</p>`;
-          const noLinksIntro = rawSingleIntro.replace(/<\/?a\b[^>]*>/gi, '');
-          const cleanIntro = ensureJustifiedParagraphs(noLinksIntro);
+          const rawIntroText = String(firstParaM ? firstParaM[0] : aiIntro)
+            .replace(/<\/?a\b[^>]*>/gi, '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          const introWords = rawIntroText.split(/\s+/).filter(Boolean);
+          let cappedIntroText = rawIntroText;
+          if (introWords.length > 98) {
+            const sliced = introWords.slice(0, 95).join(' ');
+            const lastStop = Math.max(sliced.lastIndexOf('.'), sliced.lastIndexOf('!*'), sliced.lastIndexOf('*'));
+            cappedIntroText = lastStop > 250 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.replace(/[,\s]+$/, '')}.`;
+          }
+          const cleanIntro = ensureJustifiedParagraphs(`<p style="text-align: justify;">${cappedIntroText}</p>`);
           if (firstHeadingIdx > 0) {
             mergedContent = `${cleanIntro}\n${rawHtml.slice(firstHeadingIdx)}`;
           } else {
