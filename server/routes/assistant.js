@@ -64,6 +64,9 @@ function deterministicFallbackPlan(message) {
     if (/\b(search\s*console|gsc)\b/i.test(m)) {
       return { action: 'navigate', params: { target: 'search_console' }, reply: 'Google Search Console data aur sync "Search Console" page par milta hai.' };
     }
+    if (/\b(audit|audits|seo)\b/i.test(m)) {
+      return { action: 'navigate', params: { target: 'audits' }, reply: 'SEO Audits left sidebar mein "SEO Audits" (ya Admin mein "SEO Monitoring") page par hote hain. Neeche button par click karke seedha ja sakte hain.' };
+    }
     if (/\b(connect|token|plugin)\b/i.test(m)) {
       return { action: 'navigate', params: { target: 'connections' }, reply: 'Website connector aur API setup "Connections" tab mein hota hai.' };
     }
@@ -147,7 +150,7 @@ async function planWithGroq(message, context) {
     '3. Keep replies concise, helpful, and in Hinglish.',
     'Return ONLY valid JSON with keys: action, params, reply, websiteName (optional if user named a website).',
     'Allowed actions:',
-    '- "navigate": params { target: "autopublish"|"blogs"|"rules"|"connections"|"environments"|"credentials"|"automation"|"settings"|"overview"|"search_console"|"analytics"|"keywords"|"websites" }',
+    '- "navigate": params { target: "autopublish"|"blogs"|"rules"|"connections"|"environments"|"credentials"|"automation"|"settings"|"overview"|"audits"|"search_console"|"analytics"|"keywords"|"websites" }',
     '- "explain_rules": params {}',
     '- "update_ai_rules": params { mode?: "auto"|"education"|"custom", niche?: string, tone?: "human_counselor"|"professional"|"friendly"|"editorial", introMaxWords?: number, fallbackLinksHeading?: string, customInstructions?: string }',
     '- "schedule_auto_publish": params { scheduleHour?: number (0-23), scheduleMinute?: number (0-59), dailyUpdateLimit?: number (0-25), dailyDraftPublishLimit?: number (0-25), gapMinutes?: number (0-240), enabled?: boolean, timezone?: string }',
@@ -274,6 +277,7 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
     if (plan.action === 'navigate') {
       const t = String(p.target || 'overview');
       const globalRoutes = {
+        audits: req.user.role === 'super_admin' ? '/admin/seo' : '/app/audits',
         search_console: req.user.role === 'super_admin' ? '/admin/integrations' : '/app/search-console',
         analytics: '/app/analytics',
         keywords: '/app/keywords',
