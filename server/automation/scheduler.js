@@ -185,7 +185,9 @@ async function runTaskLogic(job, website) {
       websiteId: job.websiteId,
       dailyUpdateLimit: job.config?.dailyUpdateLimit ?? 10,
       dailyDraftPublishLimit: job.config?.dailyDraftPublishLimit ?? 5,
-      gapMinutes: job.config?.gapMinutes ?? 0
+      gapMinutes: job.config?.gapMinutes ?? 0,
+      excludedRemoteIds: job.config?.excludedRemoteIds || [],
+      plannedRemoteIds: job.config?.plannedRemoteIds || null
     });
   }
 

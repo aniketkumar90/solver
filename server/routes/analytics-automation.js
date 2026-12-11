@@ -18,7 +18,7 @@ import {
 import { allowRoles, authenticate } from '../middleware/auth.js';
 import { websiteAccessFilter } from '../integrations/website-connectors/security/access.js';
 import { computeNextExecution, executeAutomationJob, validateTimezone } from '../automation/scheduler.js';
-import { runAutoPublishForWebsite } from '../automation/auto-publisher.js';
+import { buildAutoPublishPlan, runAutoPublishForWebsite } from '../automation/auto-publisher.js';
 
 const router = Router();
 const writeRoles = allowRoles('website_manager', 'super_admin');
@@ -249,7 +249,9 @@ router.post('/websites/:websiteId/auto-publish/run', authenticate, writeRoles, a
       websiteId: website.websiteId,
       dailyUpdateLimit,
       dailyDraftPublishLimit,
-      gapMinutes
+      gapMinutes,
+      excludedRemoteIds: savedJob?.config?.excludedRemoteIds || [],
+      plannedRemoteIds: savedJob?.config?.plannedRemoteIds || null
     });
     if (savedJob) {
       const nextExec = gapMinutes >= 1 && result.processedCount > 0
@@ -286,6 +288,88 @@ router.post('/websites/:websiteId/auto-publish/run-due', authenticate, writeRole
       return res.json({ executed: false, reason: 'Job already claimed or running.' });
     }
     res.json({ executed: true, execution });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/websites/:websiteId/auto-publish/plan', authenticate, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const savedJob = await AutomationJob.findOne({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      taskType: 'auto_publish'
+    }).sort({ updatedAt: -1 }).lean();
+    const dailyUpdateLimit = Number(req.query.dailyUpdateLimit ?? savedJob?.config?.dailyUpdateLimit ?? 10);
+    const dailyDraftPublishLimit = Number(req.query.dailyDraftPublishLimit ?? savedJob?.config?.dailyDraftPublishLimit ?? 5);
+    const plan = await buildAutoPublishPlan({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      dailyUpdateLimit,
+      dailyDraftPublishLimit,
+      excludedRemoteIds: savedJob?.config?.excludedRemoteIds || [],
+      plannedRemoteIds: savedJob?.config?.plannedRemoteIds || null
+    });
+    if (savedJob && plan.ok) {
+      const nextPlanned = plan.selectedQueue.map(x => x.remoteId);
+      await AutomationJob.updateOne(
+        { _id: savedJob._id },
+        { $set: { 'config.plannedRemoteIds': nextPlanned } }
+      );
+    }
+    res.json(plan);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/websites/:websiteId/auto-publish/plan/reset', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const remoteId = String(req.body?.remoteId || '').trim();
+    const clearAll = Boolean(req.body?.clearAll);
+    const savedJob = await AutomationJob.findOne({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      taskType: 'auto_publish'
+    }).sort({ updatedAt: -1 }).lean();
+
+    const prevExcluded = Array.isArray(savedJob?.config?.excludedRemoteIds) ? savedJob.config.excludedRemoteIds.map(String) : [];
+    const prevPlanned = Array.isArray(savedJob?.config?.plannedRemoteIds) ? savedJob.config.plannedRemoteIds.map(String) : [];
+    const nextExcluded = clearAll
+      ? []
+      : (remoteId && !prevExcluded.includes(remoteId) ? [...prevExcluded, remoteId] : prevExcluded);
+    const nextPlannedInput = clearAll
+      ? null
+      : prevPlanned.filter(id => id !== remoteId);
+
+    const dailyUpdateLimit = Number(req.body?.dailyUpdateLimit ?? savedJob?.config?.dailyUpdateLimit ?? 10);
+    const dailyDraftPublishLimit = Number(req.body?.dailyDraftPublishLimit ?? savedJob?.config?.dailyDraftPublishLimit ?? 5);
+
+    const plan = await buildAutoPublishPlan({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      dailyUpdateLimit,
+      dailyDraftPublishLimit,
+      excludedRemoteIds: nextExcluded,
+      plannedRemoteIds: nextPlannedInput
+    });
+
+    if (savedJob) {
+      await AutomationJob.updateOne(
+        { _id: savedJob._id },
+        {
+          $set: {
+            'config.excludedRemoteIds': nextExcluded,
+            'config.plannedRemoteIds': plan.ok ? plan.selectedQueue.map(x => x.remoteId) : nextPlannedInput
+          }
+        }
+      );
+    }
+    res.json({ ...plan, replacedRemoteId: remoteId || null, excludedCount: nextExcluded.length });
   } catch (error) {
     next(error);
   }
@@ -352,6 +436,9 @@ router.patch('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeR
     const existing = await AutomationJob.findOne({ _id: req.params.jobId, owner: website.owner, websiteId: website.websiteId }).lean();
     if (!existing) return res.status(404).json({ error: 'Automation job not found.' });
     const updates = { ...input };
+    if (input.config && existing.config) {
+      updates.config = { ...existing.config, ...input.config };
+    }
     if (input.timezone) updates.timezone = validateTimezone(input.timezone);
     if (input.status === 'paused') updates.pausedAt = new Date();
     if (input.status === 'scheduled' || input.scheduleHour !== undefined || input.scheduleMinute !== undefined || input.timezone !== undefined) {

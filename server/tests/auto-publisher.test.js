@@ -7,7 +7,7 @@ import {
   WebsiteIntegration
 } from '../models/index.js';
 import { ConnectorManager } from '../integrations/website-connectors/connector-manager/index.js';
-import { runAutoPublishForWebsite } from '../automation/auto-publisher.js';
+import { buildAutoPublishPlan, runAutoPublishForWebsite } from '../automation/auto-publisher.js';
 
 function makeQuery(rows) {
   return {
@@ -159,4 +159,72 @@ test('runAutoPublishForWebsite blocks publish when requireAi is true and AI did 
   assert.equal(applyCalled, false);
   assert.equal(result.processedCount, 0);
   assert.equal(result.items[0]?.status, 'failed');
+});
+
+test('buildAutoPublishPlan enforces 4-day cooldown and replaces reset posts with next eligible post', async t => {
+  const saved = {
+    intFindOne: WebsiteIntegration.findOne,
+    opFind: ContentOperation.find,
+    forIntegration: ConnectorManager.prototype.forIntegration
+  };
+
+  t.after(() => {
+    WebsiteIntegration.findOne = saved.intFindOne;
+    ContentOperation.find = saved.opFind;
+    ConnectorManager.prototype.forIntegration = saved.forIntegration;
+  });
+
+  const now = Date.now();
+  const twoDaysAgo = new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const sixDaysAgo = new Date(now - 6 * 24 * 60 * 60 * 1000).toISOString();
+
+  WebsiteIntegration.findOne = () => makeQuery({
+    integrationId: 'INT-1',
+    websiteId: 'SITE-1',
+    environmentId: 'ENV-1',
+    provider: 'solver_connector',
+    authMethod: 'none',
+    status: 'connected',
+    baseUrl: 'https://example.edu'
+  });
+
+  // post-1 worked on 2 days ago (in 4-day cooldown -> skipped)
+  // post-2 worked on 6 days ago (eligible)
+  // post-3 never worked on (remote updatedDate 2025-11-01 -> eligible)
+  ContentOperation.find = () => makeQuery([
+    { remoteId: 'post-1', status: 'succeeded', completedAt: twoDaysAgo },
+    { remoteId: 'post-2', status: 'succeeded', completedAt: sixDaysAgo }
+  ]);
+
+  ConnectorManager.prototype.forIntegration = () => ({
+    readContentList: async () => [
+      { remoteId: 'post-1', title: 'Recent Post', slug: '/recent', status: 'published', updatedDate: '2025-10-01T00:00:00Z' },
+      { remoteId: 'post-2', title: 'Older Worked Post', slug: '/older', status: 'published', updatedDate: '2025-10-05T00:00:00Z' },
+      { remoteId: 'post-3', title: 'Untouched Post', slug: '/untouched', status: 'published', updatedDate: '2025-11-01T00:00:00Z' }
+    ]
+  });
+
+  const plan1 = await buildAutoPublishPlan({
+    owner: 'owner-1',
+    websiteId: 'SITE-1',
+    dailyUpdateLimit: 1,
+    dailyDraftPublishLimit: 0,
+    excludedRemoteIds: []
+  });
+
+  assert.equal(plan1.ok, true);
+  assert.deepEqual(plan1.selectedQueue.map(x => x.remoteId), ['post-3']);
+  assert.equal(plan1.history.find(h => h.remoteId === 'post-1')?.inCooldown, true);
+
+  // User clicks Reset on post-3 -> post-3 excluded, post-2 selected instead, post-1 still in 4-day cooldown
+  const planAfterReset = await buildAutoPublishPlan({
+    owner: 'owner-1',
+    websiteId: 'SITE-1',
+    dailyUpdateLimit: 1,
+    dailyDraftPublishLimit: 0,
+    excludedRemoteIds: ['post-3']
+  });
+
+  assert.equal(planAfterReset.ok, true);
+  assert.deepEqual(planAfterReset.selectedQueue.map(x => x.remoteId), ['post-2']);
 });

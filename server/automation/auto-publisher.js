@@ -67,16 +67,10 @@ function verifyProposedPostRules(originalFields = {}, proposedFields = {}) {
   return issues;
 }
 
-export async function runAutoPublishForWebsite({
-  owner,
-  websiteId,
-  dailyUpdateLimit = 10,
-  dailyDraftPublishLimit = 5,
-  gapMinutes = 0,
-  maxPosts = null,
-  requireAi = Boolean(String(process.env.GROQ_API_KEY || process.env.XAI_API_KEY || '').trim()),
-  httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
-}) {
+const COOLDOWN_DAYS = 4;
+const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+
+async function loadConnectorAndContent({ owner, websiteId, httpClient }) {
   const integration = await WebsiteIntegration.findOne({
     owner,
     websiteId,
@@ -85,28 +79,12 @@ export async function runAutoPublishForWebsite({
   }).sort({ updatedAt: -1 }).lean();
 
   if (!integration) {
-    return {
-      ok: false,
-      updatedPublishedCount: 0,
-      publishedDraftCount: 0,
-      processedCount: 0,
-      items: [],
-      summary: 'No active website connector integration found. Connect your website first.'
-    };
+    return { error: 'No active website connector integration found. Connect your website first.' };
   }
-
   const adapter = connectorManager.forIntegration(integration.provider);
   if (!adapter) {
-    return {
-      ok: false,
-      updatedPublishedCount: 0,
-      publishedDraftCount: 0,
-      processedCount: 0,
-      items: [],
-      summary: `Connector adapter for ${integration.provider} is unavailable.`
-    };
+    return { error: `Connector adapter for ${integration.provider} is unavailable.` };
   }
-
   const secretResolver = makeSecretResolver(owner, websiteId, integration);
   const allItems = await adapter.readContentList({
     integration,
@@ -114,7 +92,6 @@ export async function runAutoPublishForWebsite({
     httpClient,
     contentType: 'posts'
   });
-
   const recentOps = await ContentOperation.find({
     owner,
     websiteId,
@@ -126,38 +103,210 @@ export async function runAutoPublishForWebsite({
     const rid = String(op.remoteId || '');
     if (!rid || lastSolverOpByRemoteId.has(rid)) continue;
     const opTime = new Date(op.completedAt || op.updatedAt || op.createdAt || 0).getTime() || 0;
-    if (opTime > 0) lastSolverOpByRemoteId.set(rid, opTime);
+    if (opTime > 0) lastSolverOpByRemoteId.set(rid, { opTime, action: op.action || '' });
   }
+  return { integration, adapter, secretResolver, allItems, lastSolverOpByRemoteId };
+}
 
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
+function computeQueueAndHistory({
+  allItems,
+  lastSolverOpByRemoteId,
+  dailyUpdateLimit = 10,
+  dailyDraftPublishLimit = 5,
+  excludedRemoteIds = [],
+  plannedRemoteIds = null,
+  now = new Date()
+}) {
+  const cooldownCutoff = now.getTime() - COOLDOWN_MS;
+  const excludedSet = new Set((excludedRemoteIds || []).map(x => String(x)));
 
   const effectiveUpdatedTime = (item) => {
     const remoteTime = new Date(item.updatedDate || item.publishDate || 0).getTime() || 0;
-    const solverTime = lastSolverOpByRemoteId.get(String(item.remoteId || '')) || 0;
+    const solverTime = lastSolverOpByRemoteId.get(String(item.remoteId || ''))?.opTime || 0;
     return Math.max(remoteTime, solverTime);
   };
-
   const byOldest = (a, b) => effectiveUpdatedTime(a) - effectiveUpdatedTime(b);
 
-  const publishedToRefresh = allItems
+  const eligibleDraftsAll = allItems
+    .filter(x => String(x.status || '').toLowerCase() === 'draft')
+    .filter(x => !excludedSet.has(String(x.remoteId || '')))
+    .sort(byOldest);
+
+  const eligiblePublishedAll = allItems
     .filter(x => String(x.status || '').toLowerCase() === 'published')
     .filter(x => {
+      if (excludedSet.has(String(x.remoteId || ''))) return false;
       const t = effectiveUpdatedTime(x);
-      return !t || t < todayStart.getTime();
+      return !t || t < cooldownCutoff;
     })
-    .sort(byOldest)
-    .slice(0, Math.max(0, Number(dailyUpdateLimit) || 0));
+    .sort(byOldest);
 
-  const draftsToPublish = allItems
-    .filter(x => String(x.status || '').toLowerCase() === 'draft')
-    .sort(byOldest)
-    .slice(0, Math.max(0, Number(dailyDraftPublishLimit) || 0));
+  const draftLimit = Math.max(0, Number(dailyDraftPublishLimit) || 0);
+  const updateLimit = Math.max(0, Number(dailyUpdateLimit) || 0);
+
+  const itemById = new Map(allItems.map(x => [String(x.remoteId || ''), x]));
+  const pickedDraftIds = new Set();
+  const pickedPubIds = new Set();
+  const plannedDrafts = [];
+  const plannedPublished = [];
+
+  if (Array.isArray(plannedRemoteIds) && plannedRemoteIds.length > 0) {
+    for (const rid of plannedRemoteIds) {
+      const id = String(rid || '');
+      if (!id || excludedSet.has(id)) continue;
+      const it = itemById.get(id);
+      if (!it) continue;
+      const st = String(it.status || '').toLowerCase();
+      if (st === 'draft' && plannedDrafts.length < draftLimit && !pickedDraftIds.has(id)) {
+        plannedDrafts.push(it);
+        pickedDraftIds.add(id);
+      } else if (st === 'published' && plannedPublished.length < updateLimit && !pickedPubIds.has(id)) {
+        const t = effectiveUpdatedTime(it);
+        if (!t || t < cooldownCutoff) {
+          plannedPublished.push(it);
+          pickedPubIds.add(id);
+        }
+      }
+    }
+  }
+
+  for (const it of eligibleDraftsAll) {
+    if (plannedDrafts.length >= draftLimit) break;
+    const id = String(it.remoteId || '');
+    if (!pickedDraftIds.has(id)) {
+      plannedDrafts.push(it);
+      pickedDraftIds.add(id);
+    }
+  }
+  for (const it of eligiblePublishedAll) {
+    if (plannedPublished.length >= updateLimit) break;
+    const id = String(it.remoteId || '');
+    if (!pickedPubIds.has(id)) {
+      plannedPublished.push(it);
+      pickedPubIds.add(id);
+    }
+  }
 
   const fullQueue = [
-    ...draftsToPublish.map(item => ({ item, kind: 'draft_publish' })),
-    ...publishedToRefresh.map(item => ({ item, kind: 'published_refresh' }))
+    ...plannedDrafts.map(item => ({ item, kind: 'draft_publish' })),
+    ...plannedPublished.map(item => ({ item, kind: 'published_refresh' }))
   ];
+
+  const history = allItems
+    .map(item => {
+      const id = String(item.remoteId || '');
+      const solver = lastSolverOpByRemoteId.get(id) || null;
+      const effTime = effectiveUpdatedTime(item);
+      const st = String(item.status || '').toLowerCase();
+      const inCooldown = st === 'published' && effTime >= cooldownCutoff;
+      return {
+        remoteId: id,
+        title: item.title || id,
+        slug: item.slug || '',
+        status: st,
+        lastWorkedAt: effTime > 0 ? new Date(effTime).toISOString() : null,
+        workedBySolver: Boolean(solver),
+        inCooldown,
+        cooldownEndsAt: inCooldown ? new Date(effTime + COOLDOWN_MS).toISOString() : null
+      };
+    })
+    .sort((a, b) => (new Date(b.lastWorkedAt || 0).getTime() || 0) - (new Date(a.lastWorkedAt || 0).getTime() || 0));
+
+  return {
+    fullQueue,
+    effectiveUpdatedTime,
+    history,
+    summary: {
+      totalPosts: allItems.length,
+      publishedInCooldown: history.filter(h => h.inCooldown).length,
+      eligiblePublished: eligiblePublishedAll.length,
+      eligibleDrafts: eligibleDraftsAll.length,
+      cooldownDays: COOLDOWN_DAYS
+    }
+  };
+}
+
+export async function buildAutoPublishPlan({
+  owner,
+  websiteId,
+  dailyUpdateLimit = 10,
+  dailyDraftPublishLimit = 5,
+  excludedRemoteIds = [],
+  plannedRemoteIds = null,
+  httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
+}) {
+  const ctx = await loadConnectorAndContent({ owner, websiteId, httpClient });
+  if (ctx.error) {
+    return {
+      ok: false,
+      error: ctx.error,
+      selectedQueue: [],
+      history: [],
+      cooldownDays: COOLDOWN_DAYS,
+      summary: { totalPosts: 0, publishedInCooldown: 0, eligiblePublished: 0, eligibleDrafts: 0, cooldownDays: COOLDOWN_DAYS }
+    };
+  }
+  const { fullQueue, effectiveUpdatedTime, history, summary } = computeQueueAndHistory({
+    allItems: ctx.allItems,
+    lastSolverOpByRemoteId: ctx.lastSolverOpByRemoteId,
+    dailyUpdateLimit,
+    dailyDraftPublishLimit,
+    excludedRemoteIds,
+    plannedRemoteIds
+  });
+  const selectedQueue = fullQueue.map(({ item, kind }) => {
+    const effTime = effectiveUpdatedTime(item);
+    return {
+      remoteId: String(item.remoteId || ''),
+      title: item.title || item.remoteId,
+      slug: item.slug || '',
+      kind,
+      status: String(item.status || '').toLowerCase(),
+      lastUpdatedAt: effTime > 0 ? new Date(effTime).toISOString() : null
+    };
+  });
+  return {
+    ok: true,
+    selectedQueue,
+    history,
+    cooldownDays: COOLDOWN_DAYS,
+    summary
+  };
+}
+
+export async function runAutoPublishForWebsite({
+  owner,
+  websiteId,
+  dailyUpdateLimit = 10,
+  dailyDraftPublishLimit = 5,
+  gapMinutes = 0,
+  maxPosts = null,
+  excludedRemoteIds = [],
+  plannedRemoteIds = null,
+  requireAi = Boolean(String(process.env.GROQ_API_KEY || process.env.XAI_API_KEY || '').trim()),
+  httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
+}) {
+  const ctx = await loadConnectorAndContent({ owner, websiteId, httpClient });
+  if (ctx.error) {
+    return {
+      ok: false,
+      updatedPublishedCount: 0,
+      publishedDraftCount: 0,
+      processedCount: 0,
+      items: [],
+      summary: ctx.error
+    };
+  }
+  const { integration, adapter, secretResolver, allItems, lastSolverOpByRemoteId } = ctx;
+  const { fullQueue } = computeQueueAndHistory({
+    allItems,
+    lastSolverOpByRemoteId,
+    dailyUpdateLimit,
+    dailyDraftPublishLimit,
+    excludedRemoteIds,
+    plannedRemoteIds
+  });
+
   const effectiveMax = maxPosts ?? (Number(gapMinutes) > 0 ? 1 : Math.min(3, fullQueue.length));
   const queue = fullQueue.slice(0, Math.max(0, effectiveMax));
 
@@ -168,7 +317,7 @@ export async function runAutoPublishForWebsite({
       publishedDraftCount: 0,
       processedCount: 0,
       items: [],
-      summary: 'All eligible published posts are already updated today and no pending drafts matched the quota.'
+      summary: `All eligible published posts were already updated within the last ${COOLDOWN_DAYS} days and no pending drafts matched the quota.`
     };
   }
 

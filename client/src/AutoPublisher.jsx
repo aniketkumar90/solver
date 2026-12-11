@@ -15,6 +15,10 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [runResult, setRunResult] = useState(null);
+  const [plan, setPlan] = useState(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [resettingId, setResettingId] = useState('');
+  const [historyFilter, setHistoryFilter] = useState('all');
 
   const timeValue = `${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
   function onTimeChange(val) {
@@ -23,23 +27,82 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
     setScheduleMinute(Math.max(0, Math.min(59, Number(mm) || 0)));
   }
 
+  async function loadPlan(updateLimitOverride, draftLimitOverride) {
+    setPlanLoading(true);
+    try {
+      const u = updateLimitOverride ?? dailyUpdateLimit;
+      const d = draftLimitOverride ?? dailyDraftPublishLimit;
+      const pr = await api.get(`/websites/${websiteId}/auto-publish/plan`, {
+        params: { dailyUpdateLimit: u, dailyDraftPublishLimit: d }
+      });
+      setPlan(pr.data);
+    } catch {
+      // keep existing plan if connector is temporarily unreachable
+    } finally {
+      setPlanLoading(false);
+    }
+  }
+
   async function load() {
     try {
       const r = await api.get(`/websites/${websiteId}/automation-jobs`);
       const found = (r.data.items || []).find(j => j.taskType === 'auto_publish') || null;
       setJob(found);
       if (found) {
-        setDailyUpdateLimit(found.config?.dailyUpdateLimit ?? 10);
-        setDailyDraftPublishLimit(found.config?.dailyDraftPublishLimit ?? 5);
+        const uLim = found.config?.dailyUpdateLimit ?? 10;
+        const dLim = found.config?.dailyDraftPublishLimit ?? 5;
+        setDailyUpdateLimit(uLim);
+        setDailyDraftPublishLimit(dLim);
         setGapMinutes(found.config?.gapMinutes ?? 0);
         setScheduleHour(found.scheduleHour ?? 9);
         setScheduleMinute(found.scheduleMinute ?? 0);
         setTimezone(found.timezone || 'Asia/Kolkata');
         setEnabled(found.status === 'scheduled' && found.permitted !== false);
         if (found.lastResult) setRunResult(found.lastResult);
+        loadPlan(uLim, dLim);
+      } else {
+        loadPlan();
       }
     } catch (e) {
       setError(e.response?.data?.error || 'Could not load Auto-Publisher settings.');
+    }
+  }
+
+  async function resetQueuedPost(remoteId) {
+    if (readOnly) return;
+    setResettingId(remoteId);
+    setError('');
+    try {
+      const r = await api.post(`/websites/${websiteId}/auto-publish/plan/reset`, {
+        remoteId,
+        dailyUpdateLimit: Math.max(0, Math.min(25, Number(dailyUpdateLimit) || 0)),
+        dailyDraftPublishLimit: Math.max(0, Math.min(25, Number(dailyDraftPublishLimit) || 0))
+      });
+      setPlan(r.data);
+      setNotice('Post skipped and replaced with the next eligible post.');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to reset post in queue.');
+    } finally {
+      setResettingId('');
+    }
+  }
+
+  async function clearSkippedPosts() {
+    if (readOnly) return;
+    setPlanLoading(true);
+    setError('');
+    try {
+      const r = await api.post(`/websites/${websiteId}/auto-publish/plan/reset`, {
+        clearAll: true,
+        dailyUpdateLimit: Math.max(0, Math.min(25, Number(dailyUpdateLimit) || 0)),
+        dailyDraftPublishLimit: Math.max(0, Math.min(25, Number(dailyDraftPublishLimit) || 0))
+      });
+      setPlan(r.data);
+      setNotice('Skipped posts list cleared and queue refreshed.');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to refresh queue.');
+    } finally {
+      setPlanLoading(false);
     }
   }
 
@@ -250,6 +313,77 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
       <section className="panel">
         <div className="panel-heading">
           <div>
+            <h2>Pre-Selected Posts Queue</h2>
+            <p>
+              Posts already selected for your next scheduled run (posts updated in the last {plan?.cooldownDays || 4} days are automatically skipped).
+            </p>
+          </div>
+          <div className="panel-actions">
+            {job?.config?.excludedRemoteIds?.length > 0 && !readOnly && (
+              <button type="button" className="btn btn-sm" onClick={clearSkippedPosts} disabled={planLoading}>
+                Restore Skipped ({job.config.excludedRemoteIds.length})
+              </button>
+            )}
+            <button type="button" className="btn btn-sm" onClick={() => loadPlan()} disabled={planLoading}>
+              {planLoading ? 'Refreshing…' : 'Refresh Queue'}
+            </button>
+          </div>
+        </div>
+        {plan?.selectedQueue?.length > 0 ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Post Title</th>
+                  <th>Planned Action</th>
+                  <th>Last Updated</th>
+                  {!readOnly && <th>Replace</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {plan.selectedQueue.map((item, idx) => (
+                  <tr key={`${item.remoteId}-${idx}`}>
+                    <td>{idx + 1}</td>
+                    <td>
+                      <b>{item.title || item.remoteId}</b>
+                      {item.slug && <small className="cell-sub">/{String(item.slug).replace(/^\/+/, '')}</small>}
+                    </td>
+                    <td>
+                      <span className="cat-pill">
+                        {item.kind === 'draft_publish' ? 'Draft → Publish' : 'Published Refresh'}
+                      </span>
+                    </td>
+                    <td>{item.lastUpdatedAt ? new Date(item.lastUpdatedAt).toLocaleDateString() : 'Never'}</td>
+                    {!readOnly && (
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={resettingId === item.remoteId || running}
+                          onClick={() => resetQueuedPost(item.remoteId)}
+                        >
+                          {resettingId === item.remoteId ? 'Resetting…' : 'Reset'}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p style={{ color: '#64748b', margin: 0 }}>
+            {planLoading
+              ? 'Loading eligible posts…'
+              : (plan?.error || `No eligible posts right now (all published posts were updated within the last ${plan?.cooldownDays || 4} days and no drafts are pending).`)}
+          </p>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
             <h2>Latest Auto-Publish Run</h2>
             <p>{runResult?.summary || 'No auto-publish run recorded yet. Click "Run Today’s Batch Now" or enable the daily schedule.'}</p>
           </div>
@@ -289,6 +423,65 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Post Publish History ({plan?.cooldownDays || 4}-Day Cooldown)</h2>
+            <p>
+              Track which posts are already published/updated (protected for {plan?.cooldownDays || 4} days) and which posts are pending next.
+            </p>
+          </div>
+          <div className="panel-actions">
+            <select value={historyFilter} onChange={e => setHistoryFilter(e.target.value)}>
+              <option value="all">All ({plan?.history?.length || 0})</option>
+              <option value="cooldown">Published / Updated ({plan?.summary?.publishedInCooldown || 0})</option>
+              <option value="pending">Pending / Eligible ({(plan?.summary?.eligiblePublished || 0) + (plan?.summary?.eligibleDrafts || 0)})</option>
+            </select>
+          </div>
+        </div>
+        {plan?.history?.length > 0 ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Post Title</th>
+                  <th>Post Status</th>
+                  <th>Last Published / Updated</th>
+                  <th>Auto-Publisher State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.history
+                  .filter(h => {
+                    if (historyFilter === 'cooldown') return h.inCooldown;
+                    if (historyFilter === 'pending') return !h.inCooldown;
+                    return true;
+                  })
+                  .slice(0, 50)
+                  .map(h => (
+                    <tr key={h.remoteId}>
+                      <td>
+                        <b>{h.title || h.remoteId}</b>
+                        {h.slug && <small className="cell-sub">/{String(h.slug).replace(/^\/+/, '')}</small>}
+                      </td>
+                      <td><span className="cat-pill">{h.status}</span></td>
+                      <td>{h.lastWorkedAt ? new Date(h.lastWorkedAt).toLocaleString() : 'Not yet'}</td>
+                      <td>
+                        <span className={`status ${h.inCooldown ? 'connected' : 'pending'}`}>
+                          {h.inCooldown
+                            ? `Cooldown until ${new Date(h.cooldownEndsAt).toLocaleDateString()}`
+                            : (h.status === 'draft' ? 'Pending Draft' : 'Eligible Now')}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p style={{ color: '#64748b', margin: 0 }}>No post history loaded yet.</p>
         )}
       </section>
     </div>
