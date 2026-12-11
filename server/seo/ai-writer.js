@@ -217,7 +217,7 @@ function deterministicOptimizePost(item, gscQueries = []) {
     metaDescription = `${metaDescription.slice(0, 162).replace(/\s+\S*$/, '').trim()}...`;
   }
 
-  let content = ensureJustifiedParagraphs(refreshOutdatedContentDates(String(item.content || ''), now));
+  let content = ensureJustifiedParagraphs(refreshOutdatedContentDates(String(item.content || item.contentHtml || item.body || ''), now));
   const firstHIdx = content.search(/<h[23][^>]*>/i);
   if (firstHIdx > 0) {
     const introParas = [...content.slice(0, firstHIdx).matchAll(/<p[^>]*>[\s\S]*?<\/p>/gi)].map(m => m[0]);
@@ -371,7 +371,9 @@ export async function generateAiPostOptimization({
   env = process.env
 }) {
   const now = new Date();
-  const audit = auditRemotePost(item);
+  const rawHtml = String(item.content || item.contentHtml || item.body || '');
+  const normalizedItem = { ...item, content: rawHtml };
+  const audit = auditRemotePost(normalizedItem);
   const cfg = getAiWriterConfig(env);
   const currentYear = String(now.getUTCFullYear());
   const todayIso = now.toISOString();
@@ -391,8 +393,7 @@ export async function generateAiPostOptimization({
       const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
       const todayLabel = `${now.getUTCDate()} ${MONTH_LABELS[now.getUTCMonth()]} ${currentYear}`;
       const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
-      const bp = detectBlogBlueprint(item);
-      const rawHtml = String(item.content || '');
+      const bp = detectBlogBlueprint(normalizedItem);
       const latestRx = /(<h[23][^>]*>[\s\S]*?Latest\s+Updates?[\s\S]*?<\/h[23]>\s*(?:<ul[^>]*>[\s\S]*?<\/ul>|<p[^>]*>[\s\S]*?<\/p>)?)/i;
       const latestMatch = rawHtml.match(latestRx);
       const firstHeadingIdx = rawHtml.search(/<h[23][^>]*>/i);

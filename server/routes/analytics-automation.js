@@ -266,6 +266,31 @@ router.post('/websites/:websiteId/auto-publish/run', authenticate, writeRoles, a
   }
 });
 
+router.post('/websites/:websiteId/auto-publish/run-due', authenticate, writeRoles, async (req, res, next) => {
+  try {
+    const website = await resolveWebsite(req, res);
+    if (!website) return;
+    const savedJob = await AutomationJob.findOne({
+      owner: website.owner,
+      websiteId: website.websiteId,
+      taskType: 'auto_publish',
+      permitted: true,
+      status: 'scheduled',
+      nextExecution: { $lte: new Date() }
+    }).sort({ updatedAt: -1 }).lean();
+    if (!savedJob) {
+      return res.json({ executed: false, reason: 'No due auto-publish job.' });
+    }
+    const execution = await executeAutomationJob({ jobId: savedJob._id, actor: req.user._id });
+    if (!execution) {
+      return res.json({ executed: false, reason: 'Job already claimed or running.' });
+    }
+    res.json({ executed: true, execution });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/websites/:websiteId/automation-jobs', authenticate, async (req, res, next) => {
   try {
     const website = await resolveWebsite(req, res);

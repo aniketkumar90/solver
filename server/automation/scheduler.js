@@ -515,7 +515,7 @@ export async function executeAutomationJob({ jobId = null, actor = null, now = n
     const result = await runTaskLogic(job, website);
     const completedAt = new Date();
     const gapMins = job.taskType === 'auto_publish' ? Number(job.config?.gapMinutes || 0) : 0;
-    const nextExecution = (gapMins >= 1 && result.remainingForToday > 0 && result.processedCount > 0)
+    const nextExecution = (gapMins > 0 && result.remainingForToday > 0 && result.processedCount > 0)
       ? new Date(completedAt.getTime() + gapMins * 60_000)
       : computeNextExecution(job.frequency || 'daily', job.timezone || 'UTC', completedAt, {
         hour: job.scheduleHour ?? 9,

@@ -35,6 +35,38 @@ function makeSecretResolver(owner, websiteId, integration) {
   };
 }
 
+function verifyProposedPostRules(originalFields = {}, proposedFields = {}) {
+  const issues = [];
+  const title = String(proposedFields.title || '').trim();
+  const metaTitle = String(proposedFields.metaTitle || '').trim();
+  const metaDescription = String(proposedFields.metaDescription || '').trim();
+  const focusKeyword = String(proposedFields.focusKeyword || '').trim();
+  const content = String(proposedFields.content || '').trim();
+
+  if (!title) issues.push('Title is empty');
+  if (title.length > 75) issues.push(`Title exceeds 75 chars (${title.length})`);
+  if (!metaTitle) issues.push('Meta title is empty');
+  if (metaDescription.length < 80 || metaDescription.length > 175) {
+    issues.push(`Meta description length (${metaDescription.length}) outside 80-175 chars`);
+  }
+  if (!focusKeyword) issues.push('Focus keyword is empty');
+  if (!content) issues.push('Content HTML is empty');
+
+  const firstH = content.search(/<h[23][^>]*>/i);
+  const introPart = firstH > 0 ? content.slice(0, firstH) : content.slice(0, 1200);
+  const introParas = introPart.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
+  if (introParas.length > 1) issues.push('Intro must be a single paragraph');
+  if (/<a\b[^>]*>/i.test(introPart)) issues.push('Intro must not contain links');
+
+  const origWords = String(originalFields.content || originalFields.contentHtml || originalFields.body || '')
+    .replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+  const newWords = content.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+  if (origWords >= 120 && newWords < Math.floor(origWords * 0.8)) {
+    issues.push(`Content unexpectedly shortened (${newWords} vs ${origWords} words)`);
+  }
+  return issues;
+}
+
 export async function runAutoPublishForWebsite({
   owner,
   websiteId,
@@ -42,6 +74,7 @@ export async function runAutoPublishForWebsite({
   dailyDraftPublishLimit = 5,
   gapMinutes = 0,
   maxPosts = null,
+  requireAi = Boolean(String(process.env.GROQ_API_KEY || process.env.XAI_API_KEY || '').trim()),
   httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
 }) {
   const integration = await WebsiteIntegration.findOne({
@@ -125,7 +158,7 @@ export async function runAutoPublishForWebsite({
     ...draftsToPublish.map(item => ({ item, kind: 'draft_publish' })),
     ...publishedToRefresh.map(item => ({ item, kind: 'published_refresh' }))
   ];
-  const effectiveMax = maxPosts ?? (Number(gapMinutes) >= 1 ? 1 : fullQueue.length);
+  const effectiveMax = maxPosts ?? (Number(gapMinutes) > 0 ? 1 : Math.min(3, fullQueue.length));
   const queue = fullQueue.slice(0, Math.max(0, effectiveMax));
 
   if (!queue.length) {
@@ -180,6 +213,13 @@ export async function runAutoPublishForWebsite({
           publish: true,
           httpClient
         });
+        if (requireAi && !aiResult.usedAi) {
+          throw new Error(aiResult.aiWarning || 'AI optimization did not complete; skipped publish to protect content quality.');
+        }
+        const ruleIssues = verifyProposedPostRules(fields, aiResult.proposedFields);
+        if (ruleIssues.length > 0) {
+          throw new Error(`SEO rule check failed before publish: ${ruleIssues.join('; ')}`);
+        }
         const action = kind === 'draft_publish' ? 'publish' : 'update_seo_meta';
         const applyRes = await adapter.applyApprovedChange({
           integration,
@@ -262,8 +302,8 @@ export async function runAutoPublishForWebsite({
     results.push(...settled);
   }
 
-  const gapNote = Number(gapMinutes) >= 1 && fullQueue.length > queue.length
-    ? ` Next post scheduled automatically after ${gapMinutes} min.`
+  const gapNote = Number(gapMinutes) > 0 && fullQueue.length > queue.length
+    ? ` Next post scheduled automatically after ${gapMinutes >= 1 ? `${gapMinutes} min` : `${Math.round(gapMinutes * 60)} sec`}.`
     : '';
 
   return {

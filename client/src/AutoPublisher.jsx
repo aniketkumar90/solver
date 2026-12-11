@@ -45,6 +45,39 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
 
   useEffect(() => { load(); }, [websiteId]);
 
+  useEffect(() => {
+    if (readOnly || running || busy) return;
+    if (!job || job.status !== 'scheduled' || job.permitted === false || !job.nextExecution) return;
+    const targetMs = new Date(job.nextExecution).getTime();
+    if (!Number.isFinite(targetMs)) return;
+
+    const triggerDue = async () => {
+      try {
+        setRunning(true);
+        const r = await api.post(`/websites/${websiteId}/auto-publish/run-due`);
+        if (r.data?.executed) {
+          const summary = r.data.execution?.summary || 'Scheduled Auto-Publisher batch completed.';
+          setNotice(summary);
+          await load();
+        }
+      } catch (err) {
+        setError(err.response?.data?.error || 'Scheduled Auto-Publisher run failed.');
+      } finally {
+        setRunning(false);
+      }
+    };
+
+    const delay = targetMs - Date.now();
+    if (delay <= 0) {
+      triggerDue();
+      return;
+    }
+    if (delay <= 24 * 60 * 60 * 1000) {
+      const timer = setTimeout(triggerDue, Math.min(delay + 1000, 2_147_483_000));
+      return () => clearTimeout(timer);
+    }
+  }, [websiteId, job?._id, job?.status, job?.permitted, job?.nextExecution, readOnly]);
+
   async function saveSchedule(e) {
     e.preventDefault();
     if (readOnly) return;

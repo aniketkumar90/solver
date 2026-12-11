@@ -92,10 +92,71 @@ test('runAutoPublishForWebsite skips posts already updated by SOLVER today and p
     dailyUpdateLimit: 1,
     dailyDraftPublishLimit: 0,
     gapMinutes: 0,
+    requireAi: false,
     httpClient: mockHttpClient
   });
 
   assert.equal(result.ok, true);
   assert.equal(result.processedCount, 1);
   assert.deepEqual(appliedIds, ['post-3']);
+});
+
+test('runAutoPublishForWebsite blocks publish when requireAi is true and AI did not run', async t => {
+  const saved = {
+    intFindOne: WebsiteIntegration.findOne,
+    opFind: ContentOperation.find,
+    gscFind: GscMetric.find,
+    forIntegration: ConnectorManager.prototype.forIntegration
+  };
+
+  t.after(() => {
+    WebsiteIntegration.findOne = saved.intFindOne;
+    ContentOperation.find = saved.opFind;
+    GscMetric.find = saved.gscFind;
+    ConnectorManager.prototype.forIntegration = saved.forIntegration;
+  });
+
+  WebsiteIntegration.findOne = () => makeQuery({
+    integrationId: 'INT-1',
+    websiteId: 'SITE-1',
+    environmentId: 'ENV-1',
+    provider: 'solver_connector',
+    authMethod: 'none',
+    status: 'connected',
+    baseUrl: 'https://example.edu'
+  });
+  ContentOperation.find = () => makeQuery([]);
+  GscMetric.find = () => makeQuery([]);
+
+  let applyCalled = false;
+  ConnectorManager.prototype.forIntegration = () => ({
+    readContentList: async () => [
+      { remoteId: 'post-9', title: 'MBA Distance', slug: '/mba-distance', status: 'published', updatedDate: '2025-10-01T00:00:00Z' }
+    ],
+    readContentDetail: async ({ remoteId }) => ({
+      remoteId,
+      fields: {
+        title: 'MBA Distance Education Admission 2026',
+        slug: '/mba-distance',
+        content: '<p>Existing article content.</p>'
+      }
+    }),
+    applyApprovedChange: async () => {
+      applyCalled = true;
+      return { remoteRevisionAfter: 'rev-2' };
+    }
+  });
+
+  const result = await runAutoPublishForWebsite({
+    owner: 'owner-1',
+    websiteId: 'SITE-1',
+    dailyUpdateLimit: 1,
+    dailyDraftPublishLimit: 0,
+    requireAi: true,
+    httpClient: { request: async () => ({ status: 200, text: '', json: {} }) }
+  });
+
+  assert.equal(applyCalled, false);
+  assert.equal(result.processedCount, 0);
+  assert.equal(result.items[0]?.status, 'failed');
 });
