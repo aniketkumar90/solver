@@ -36,22 +36,23 @@ export default function SolverAssistant({ user }) {
     }
   }, [messages, open]);
 
-  async function sendMessage(textOverride, websiteIdOverride) {
+  async function sendMessage(textOverride, websiteIdOverride, confirmActionOverride) {
     const text = String(textOverride ?? input).trim();
     if (!text || busy) return;
     if (!textOverride) setInput('');
 
     const effWebsiteId = websiteIdOverride ?? selectedWebsiteId;
-    const nextHistory = websiteIdOverride
+    const nextHistory = (websiteIdOverride || confirmActionOverride)
       ? messages
       : [...messages, { role: 'user', content: text, actions: [], websiteChoices: [] }];
-    if (!websiteIdOverride) setMessages(nextHistory);
+    if (!websiteIdOverride && !confirmActionOverride) setMessages(nextHistory);
 
     setBusy(true);
     try {
       const r = await api.post('/assistant/chat', {
         message: text,
         websiteId: effWebsiteId || undefined,
+        ...(confirmActionOverride ? { confirmAction: confirmActionOverride } : {}),
         history: nextHistory.slice(-6).map(m => ({ role: m.role, content: m.content }))
       });
       if (r.data?.websiteId) setSelectedWebsiteId(r.data.websiteId);
@@ -62,7 +63,8 @@ export default function SolverAssistant({ user }) {
           content: r.data?.reply || 'Done.',
           actions: Array.isArray(r.data?.actions) ? r.data.actions : [],
           websiteChoices: Array.isArray(r.data?.websiteChoices) ? r.data.websiteChoices : [],
-          pendingMessage: r.data?.pendingMessage || ''
+          pendingMessage: r.data?.pendingMessage || '',
+          pendingConfirmation: r.data?.pendingConfirmation || null
         }
       ]);
     } catch (e) {
@@ -130,6 +132,26 @@ export default function SolverAssistant({ user }) {
                         {w.name}
                       </button>
                     ))}
+                  </div>
+                )}
+                {m.pendingConfirmation && (
+                  <div className="assistant-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-dark"
+                      disabled={busy}
+                      onClick={() => sendMessage('Yes, confirm', m.pendingConfirmation.websiteId, m.pendingConfirmation)}
+                    >
+                      Yes, Confirm
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      disabled={busy}
+                      onClick={() => setMessages(prev => [...prev, { role: 'assistant', content: 'Theek hai, change cancel kar diya hai.', actions: [], websiteChoices: [] }])}
+                    >
+                      Cancel
+                    </button>
                   </div>
                 )}
                 {m.actions?.length > 0 && (

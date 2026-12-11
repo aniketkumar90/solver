@@ -18,6 +18,11 @@ const assistantRoles = allowRoles('website_manager', 'super_admin');
 const chatSchema = z.object({
   message: z.string().trim().min(1).max(1500),
   websiteId: z.string().trim().max(100).optional(),
+  confirmAction: z.object({
+    action: z.enum(['update_ai_rules', 'schedule_auto_publish', 'run_auto_publish_now']),
+    params: z.record(z.any()).default({}),
+    websiteId: z.string().trim().min(1)
+  }).optional(),
   history: z.array(z.object({
     role: z.enum(['user', 'assistant']),
     content: z.string().max(1500)
@@ -153,32 +158,43 @@ function deterministicFallbackPlan(message) {
     };
   }
 
-  // Explicit rule update command (strict word boundaries so "hai" never matches "ai")
-  if (/\b(rule|rules|niche|topic|education|sports|tech|software|health|finance|ecommerce)\b/i.test(m) && /\b(set|karo|kr|change|banao|update|laga|lagao|add)\b/i.test(m)) {
-    let mode = 'custom';
-    let niche = '';
-    let fallbackLinksHeading = 'Related articles you may find helpful';
+  // Explicit rule/tone/intro update command (strict word boundaries so "hai" never matches "ai")
+  if (/\b(rule|rules|niche|topic|tone|writing|intro|education|sports|tech|software|health|finance|ecommerce)\b/i.test(m) && /\b(set|karo|kr|kar\s*do|change|banao|update|laga|lagao|add)\b/i.test(m)) {
+    const params = {};
+    if (/\b(professional|profestional|authoritative)\b/i.test(m)) params.tone = 'professional';
+    else if (/\b(friendly|helpful)\b/i.test(m)) params.tone = 'friendly';
+    else if (/\b(editorial|journalistic)\b/i.test(m)) params.tone = 'editorial';
+    else if (/\b(counselor|human)\b/i.test(m)) params.tone = 'human_counselor';
+
+    const wordsM = m.match(/(\d{2,3})\s*words?/i);
+    if (wordsM) params.introMaxWords = Math.max(55, Math.min(140, Number(wordsM[1]) || 95));
+
     if (/\b(education|university|course|college)\b/i.test(m)) {
-      mode = 'education';
-      niche = 'Distance Education, Universities & Courses';
-      fallbackLinksHeading = 'Students can check some other courses';
+      params.mode = 'education';
+      params.niche = 'Distance Education, Universities & Courses';
+      params.fallbackLinksHeading = 'Students can check some other courses';
     } else if (/\b(sports|cricket|football|fitness)\b/i.test(m)) {
-      niche = 'Sports, Cricket & Fitness';
-      fallbackLinksHeading = 'Check out more sports articles';
+      params.mode = 'custom';
+      params.niche = 'Sports, Cricket & Fitness';
+      params.fallbackLinksHeading = 'Check out more sports articles';
     } else if (/\b(tech|software|saas|coding)\b/i.test(m)) {
-      niche = 'Technology, Software & SaaS';
-      fallbackLinksHeading = 'Explore more tech guides';
+      params.mode = 'custom';
+      params.niche = 'Technology, Software & SaaS';
+      params.fallbackLinksHeading = 'Explore more tech guides';
     } else if (/\b(health|medical|wellness)\b/i.test(m)) {
-      niche = 'Health & Wellness';
-      fallbackLinksHeading = 'Read more health guides';
+      params.mode = 'custom';
+      params.niche = 'Health & Wellness';
+      params.fallbackLinksHeading = 'Read more health guides';
     } else if (/\b(finance|money|loan|tax)\b/i.test(m)) {
-      niche = 'Personal Finance & Banking';
-      fallbackLinksHeading = 'Explore more finance guides';
+      params.mode = 'custom';
+      params.niche = 'Personal Finance & Banking';
+      params.fallbackLinksHeading = 'Explore more finance guides';
     }
+
     return {
       action: 'update_ai_rules',
-      params: { mode, niche, fallbackLinksHeading },
-      reply: `Website ke AI Content Rules update kar diye hain (${niche || mode}).`
+      params,
+      reply: `AI Content Rules update karne ke liye ready hai.`
     };
   }
 
@@ -280,11 +296,11 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
       removedAt: { $exists: false }
     }).sort({ updatedAt: -1 }).limit(25).lean();
 
-    let selectedWebsite = input.websiteId
-      ? (websites.find(w => w.websiteId === input.websiteId) || null)
+    let selectedWebsite = (input.confirmAction?.websiteId || input.websiteId)
+      ? (websites.find(w => w.websiteId === (input.confirmAction?.websiteId || input.websiteId)) || null)
       : null;
 
-    if (!selectedWebsite) {
+    if (!selectedWebsite && !input.confirmAction) {
       const msgLower = input.message.toLowerCase();
       selectedWebsite = websites.find(w =>
         msgLower.includes(String(w.name || '').toLowerCase()) ||
@@ -292,12 +308,14 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
       ) || null;
     }
 
-    const groqPlan = await planWithGroq(input.message, {
-      website: selectedWebsite,
-      websites,
-      userRole: req.user.role,
-      history: input.history
-    });
+    const groqPlan = input.confirmAction
+      ? { action: input.confirmAction.action, params: input.confirmAction.params || {}, reply: 'Done.' }
+      : await planWithGroq(input.message, {
+        website: selectedWebsite,
+        websites,
+        userRole: req.user.role,
+        history: input.history
+      });
     const plan = groqPlan || deterministicFallbackPlan(input.message);
 
     if (!selectedWebsite && plan.websiteName) {
@@ -327,6 +345,27 @@ router.post('/assistant/chat', authenticate, assistantRoles, async (req, res, ne
         pendingMessage: input.message,
         executed: null,
         websiteId: null
+      });
+    }
+
+    const mutatingActions = ['update_ai_rules', 'schedule_auto_publish', 'run_auto_publish_now'];
+    if (mutatingActions.includes(plan.action) && !input.confirmAction) {
+      const summary = plan.action === 'update_ai_rules'
+        ? `Update AI Rules (${[p.mode && `mode: ${p.mode}`, p.niche && `niche: ${p.niche}`, p.tone && `tone: ${p.tone}`, p.introMaxWords && `intro: ${p.introMaxWords} words`].filter(Boolean).join(', ') || 'custom'})`
+        : (plan.action === 'schedule_auto_publish'
+          ? `Schedule Auto-Publish (${p.enabled === false ? 'Paused' : `${String(p.scheduleHour ?? 9).padStart(2, '0')}:${String(p.scheduleMinute ?? 0).padStart(2, '0')} ${p.timezone || 'Asia/Kolkata'}`})`
+          : 'Run Auto-Publisher Batch Now');
+      return res.json({
+        reply: `Kya main **${selectedWebsite.name}** par yeh change kar doon?\n${summary}`,
+        actions: [],
+        pendingConfirmation: {
+          action: plan.action,
+          params: p,
+          websiteId: selectedWebsite.websiteId,
+          summary
+        },
+        executed: null,
+        websiteId: selectedWebsite.websiteId
       });
     }
 
