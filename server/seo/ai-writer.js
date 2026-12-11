@@ -139,7 +139,7 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
   return out;
 }
 
-function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '') {
+function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', categoryType = 'University') {
   const base = String(siteBaseUrl || '').replace(/\/+$/, '');
   if (!base || !Array.isArray(internalLinks) || !internalLinks.length) return html;
   let out = String(html || '');
@@ -149,8 +149,18 @@ function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '') {
   const existingInternalCount = [...existingHrefs].filter(h => h.includes('/blog/')).length;
   if (existingInternalCount >= 3) return out;
 
+  const firstH = out.search(/<h[23][^>]*>/i);
+  const bodyStart = firstH > 0 ? firstH : 0;
+  const faqMatch = out.slice(bodyStart).search(/<(?:h[23]|p)[^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s)\b/i);
+  const faqStart = faqMatch >= 0 ? bodyStart + faqMatch : -1;
+
+  const headPart = out.slice(0, bodyStart);
+  let bodyPart = faqStart > bodyStart ? out.slice(bodyStart, faqStart) : out.slice(bodyStart);
+  const tailPart = faqStart > bodyStart ? out.slice(faqStart) : '';
+
   let added = 0;
   const maxAdd = 3 - existingInternalCount;
+  const usedCandidates = [];
   for (const link of internalLinks) {
     if (added >= maxAdd) break;
     const slug = String(link.slug || '').replace(/^\/?blog\/?/i, '').trim();
@@ -161,20 +171,24 @@ function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '') {
     const kw = String(link.focusKeyword || link.title || '').split('|')[0].replace(/\s+20\d{2}.*$/i, '').trim();
     if (kw.length < 4) continue;
     const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // Skip the very first <p> (intro paragraph) so intro stays clean with zero links
-    const firstH = out.search(/<h[23][^>]*>/i);
-    const bodyStart = firstH > 0 ? firstH : 0;
-    const headPart = out.slice(0, bodyStart);
-    const bodyPart = out.slice(bodyStart);
-    // Match inside <p> or <li> text only (not inside tags, headings, or existing <a>...</a>)
     const rx = new RegExp(`(<(?:p|li)[^>]*>(?:(?!<\\/a>|<a\\s).)*?)\\b(${esc})\\b`, 'i');
     if (rx.test(bodyPart)) {
-      out = headPart + bodyPart.replace(rx, `$1<a href="${targetUrl}" target="_blank" rel="noopener noreferrer">$2</a>`);
+      bodyPart = bodyPart.replace(rx, `$1<a href="${targetUrl}" target="_blank" rel="noopener noreferrer">$2</a>`);
       existingHrefs.add(targetUrl.toLowerCase());
       added++;
+    } else {
+      usedCandidates.push({ label: kw, url: targetUrl });
     }
   }
-  return out;
+
+  if (existingInternalCount + added < 2 && usedCandidates.length > 0 && !/Students can check(?: out)? some other/i.test(bodyPart)) {
+    const picks = usedCandidates.slice(0, Math.min(3, 3 - (existingInternalCount + added)));
+    const labelNoun = categoryType === 'Courses' ? 'courses' : 'universities';
+    const linksBlock = `\n<h3><strong>Students can check some other ${labelNoun}</strong></h3>\n<ul>\n${picks.map(p => `<li><p style="text-align: justify;"><a href="${p.url}" target="_blank" rel="noopener noreferrer">${p.label}</a></p></li>`).join('\n')}\n</ul>\n`;
+    bodyPart = `${bodyPart.trimEnd()}${linksBlock}`;
+  }
+
+  return `${headPart}${bodyPart}${tailPart}`;
 }
 
 function ensureJustifiedParagraphs(html = '') {
@@ -413,7 +427,7 @@ export async function generateAiPostOptimization({
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. META DESCRIPTION: 125-160 chars including focusKeyword and deadline.`,
         `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending student questions not already covered in the article (e.g., assignment, practical, student portal, scholarship, or exam validity). Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
-        internalLinks.length ? `7. INTERNAL LINKING: Where natural in introHtml or newFaqItems, mention 1-2 related topics from our published blog catalog (${internalLinks.slice(0, 8).map(l => l.focusKeyword || l.title).join(', ')}) so internal links can be attached.` : '',
+        internalLinks.length ? `7. INTERNAL LINKING: Do NOT put links or mention unrelated courses/universities inside introHtml or newFaqItems. Keep FAQs strictly focused on this post's topic.` : '',
         `8. 100% PLAGIARISM-FREE ORIGINAL WRITING: Write all new/updated text (introHtml, latestUpdateText, newFaqItems, metaDescription) in completely fresh, original human sentences from scratch. NEVER copy-paste sentences verbatim from the existing intro, university brochures, or external sites.`,
         `Current Title: ${item.title || ''}`,
         `Current Meta Title: ${item.metaTitle || ''}`,
@@ -546,6 +560,15 @@ export async function generateAiPostOptimization({
                 : `${cleanIntro}\n${latestBlock}\n${rawHtml}`;
             }
           }
+          // Deduplicate if both "FAQ's:" and "Frequently Asked Questions" headings already exist
+          let faqHeadingSeen = false;
+          mergedContent = mergedContent.replace(/<(h[23])[^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s:?)\s*(?:<\/[^>]+>|\s)*<\/\1>/gi, (m) => {
+            if (!faqHeadingSeen) {
+              faqHeadingSeen = true;
+              return m;
+            }
+            return '';
+          });
           if (Array.isArray(parsed.newFaqItems) && parsed.newFaqItems.length > 0) {
             const faqItemsHtml = parsed.newFaqItems
               .slice(0, 2)
@@ -584,7 +607,7 @@ export async function generateAiPostOptimization({
             metaTitle: finalMetaTitle,
             metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl)),
+            content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type)),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
           usedAi = true;
