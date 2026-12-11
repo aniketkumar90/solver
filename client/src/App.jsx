@@ -10,11 +10,9 @@ function Home() {
     <main className="landing-page">
       <section className="hero wrap">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="pulse" /> A clearer view of your website</div>
           <h1>Take complete control of your <span>website SEO.</span></h1>
           <p className="lead">One thoughtful workspace to manage your websites, understand what needs attention, and build a stronger foundation for what comes next.</p>
           <div className="hero-ctas"><Link className="btn btn-dark btn-lg" to="/register">Get started <ArrowRight size={16} /></Link><Link className="btn btn-outline btn-lg" to="/login">Log in</Link></div>
-          <div className="hero-proof"><ShieldCheck size={16} /> Your websites and data stay under your control</div>
         </div>
         <div className="hero-art">
           <div className="dash-window">
@@ -33,15 +31,14 @@ function Home() {
           <div className="hero-orb" />
         </div>
       </section>
-      <section className="trust-strip"><div className="wrap trust-inner"><span>BUILT FOR PEOPLE WHO RUN THE WEB</span><div><Globe2 size={16} /> MULTIPLE WEBSITES</div><div><ShieldCheck size={16} /> ACCESS CONTROL</div><div><Activity size={16} /> REAL ACTIVITY</div></div></section>
       <section className="assistant-promo wrap" aria-labelledby="assistant-promo-title">
         <div className="assistant-promo-card">
           <div className="assistant-promo-visual" aria-hidden="true"><div className="assistant-preview-window"><div className="assistant-preview-head"><img src="/assets/assistant-avatar.png" alt=""/><div><b>SOLVER AI Assistant</b><small>Hindi · Hinglish · English</small></div><span className="assistant-preview-live"><i/> Available</span></div><div className="assistant-preview-messages"><div className="assistant-preview-message assistant-preview-reply">Namaste! Main websites, SEO rules aur Auto-Publish mein help kar sakta hoon.</div><div className="assistant-preview-message assistant-preview-user">How do I add a website?</div><div className="assistant-preview-message assistant-preview-reply assistant-preview-answer">Open Add Website, enter your URL, and follow the setup steps.<span className="assistant-preview-action">Open Add Website <ArrowRight size={12}/></span></div></div><div className="assistant-preview-chips"><span>AI rules</span><span>Auto-Publish</span><span>SEO help</span></div></div></div>
-          <div className="assistant-promo-copy"><span className="eyebrow"><span className="pulse" /> YOUR AI WORKSPACE GUIDE</span><h2 id="assistant-promo-title">Say hello to your <span>AI assistant.</span></h2><p>Ask in Hindi, Hinglish, or English for help finding your way around SOLVER, managing website rules, and setting up Auto-Publish.</p><div className="assistant-promo-points"><span><Check size={15} /> Find pages and website settings</span><span><Check size={15} /> Get help with AI content rules</span><span><Check size={15} /> Set up auto-publish schedules</span><span><Check size={15} /> Hindi, Hinglish, and English support</span></div><Link className="text-link" to="/register">Explore your workspace <ArrowRight size={16} /></Link></div>
+          <div className="assistant-promo-copy"><h2 id="assistant-promo-title">Say hello to your <span>AI assistant.</span></h2><p>Ask in Hindi, Hinglish, or English for help finding your way around SOLVER, managing website rules, and setting up Auto-Publish.</p><div className="assistant-promo-points"><span><Check size={15} /> Find pages and website settings</span><span><Check size={15} /> Get help with AI content rules</span><span><Check size={15} /> Set up auto-publish schedules</span><span><Check size={15} /> Hindi, Hinglish, and English support</span></div><Link className="text-link" to="/register">Explore your workspace <ArrowRight size={16} /></Link></div>
         </div>
       </section>
       <section className="section wrap" id="features">
-        <div className="section-heading"><span className="eyebrow">A SOLID FOUNDATION</span><h2>Your website operations, <span>in one place.</span></h2><p>Start with a clean, secure workspace. Connect properties, invite the right people, and see the information that matters.</p></div>
+        <div className="section-heading"><h2>Your website operations, <span>in one place.</span></h2><p>Start with a clean, secure workspace. Connect properties, invite the right people, and see the information that matters.</p></div>
         <div className="feature-grid">
           <Feature icon={<Globe2 />} title="Multi-website workspace" body="Keep your website properties organized under one account, with a dedicated environment for each. Manage Production, Staging, and Development environments in one workspace." />
           <Feature icon={<BarChart3 />} title="A view grounded in data" body="See actual account activity and website connections. Review SEO Audits, Keywords, Search Console, and GA4 Analytics; live metrics appear when integrations are connected." />
@@ -53,8 +50,8 @@ function Home() {
           <Feature icon={<Clock3 />} title="History and backups" body="Review past updates, manage website backups, and stay informed about changes through notifications." />
         </div>
       </section>
-      <section className="how-section" id="how"><div className="wrap how-grid"><div><span className="eyebrow">HOW SOLVER WORKS</span><h2>A better way to manage the moving parts.</h2><p>Bring your sites into one workspace and give your team the right level of access. SOLVER keeps each website’s settings and activity in its own environment.</p><Link to="/register" className="text-link">Set up your workspace <ArrowRight size={16} /></Link></div><div className="steps"><Step n="01" title="Create your workspace" body="Register securely and land in a dashboard built around your account."/><Step n="02" title="Add your websites" body="Register multiple properties and check whether each site is reachable."/><Step n="03" title="Build from a reliable base" body="Your environment is ready to support authorized connectors and future SEO workflows."/></div></div></section>
-      <section className="cta-band wrap"><div><span className="eyebrow">YOUR NEXT STEP</span><h2>Bring your websites into focus.</h2><p>Start with a secure workspace built to grow with you.</p></div><Link className="btn btn-white btn-lg" to="/register">Create your account <ArrowRight size={16} /></Link></section>
+      <section className="how-section" id="how"><div className="wrap how-grid"><div><h2>A better way to manage the moving parts.</h2><p>Bring your sites into one workspace and give your team the right level of access. SOLVER keeps each website’s settings and activity in its own environment.</p><Link to="/register" className="text-link">Set up your workspace <ArrowRight size={16} /></Link></div><div className="steps"><Step n="01" title="Create your workspace" body="Register securely and land in a dashboard built around your account."/><Step n="02" title="Add your websites" body="Register multiple properties and check whether each site is reachable."/><Step n="03" title="Build from a reliable base" body="Your environment is ready to support authorized connectors and future SEO workflows."/></div></div></section>
+      <section className="cta-band wrap"><div><h2>Bring your websites into focus.</h2><p>Start with a secure workspace built to grow with you.</p></div><Link className="btn btn-white btn-lg" to="/register">Create your account <ArrowRight size={16} /></Link></section>
     </main>
     <Footer />
   </>;
