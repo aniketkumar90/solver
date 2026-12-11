@@ -35,6 +35,13 @@ function deterministicFallbackPlan(message) {
   const m = String(message || '').toLowerCase();
   const isQuestion = /\b(kaha|kahan|kidhar|kaise|kya|where|how|what|explain|batao|bataiye)\b|\?/i.test(m);
 
+    if (/\b(feature|features|feture|fetur|kya\s*kya\s*hai|capabilities|kya\s*kar\s*sakta)\b/i.test(m)) {
+      return {
+        action: 'chat',
+        params: {},
+        reply: 'SOLVER ke main features: (1) Multi-Website Management & Environments, (2) SEO Audits & Monitoring, (3) Keywords Auto-Discover, (4) Google Search Console & GA4 Analytics, (5) Blogs & Content Editor (AI Fix + Approve & Publish), (6) Daily AI Auto-Publisher (4-day cooldown, Pre-Selected Queue & Reset), (7) Per-Website AI Rules + Auto-Learn, (8) Date Intelligence, Backups & Update History.'
+      };
+    }
     if (/\b(kya\s*kya|kaise|steps|process|how\s*to)\b/i.test(m) && /\b(add|connect|jod|jode)\b/i.test(m)) {
       return {
         action: 'navigate',
@@ -246,10 +253,17 @@ async function planWithGroq(message, context) {
       });
       if (res.status < 200 || res.status >= 300) continue;
       const raw = String(res.json?.choices?.[0]?.message?.content || '').trim();
+      if (!raw) continue;
       const match = raw.match(/\{[\s\S]*\}/);
-      if (!match) continue;
-      const parsed = JSON.parse(match[0]);
-      if (parsed && parsed.action && parsed.reply) return parsed;
+      if (match) {
+        try {
+          const parsed = JSON.parse(match[0]);
+          if (parsed && parsed.action && parsed.reply) return parsed;
+        } catch {
+          // fall through to plain-text reply
+        }
+      }
+      return { action: 'chat', params: {}, reply: raw };
     } catch {
       continue;
     }
