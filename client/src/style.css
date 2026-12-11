@@ -416,6 +416,48 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 @media(max-width:700px){.assistant-promo-visual{min-height:290px;height:auto;padding:14px}.assistant-preview-window{width:100%;transform:none}.assistant-preview-head{min-height:62px}.assistant-promo-copy .assistant-promo-points{grid-template-columns:1fr}}
 @media(max-width:1000px){.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:400px){.feature-grid{grid-template-columns:1fr}}
+@media(max-width:400px){.assistant-promo-visual{height:auto;min-height:unset}}
+@media(max-width:700px){
+  .assistant-promo-visual{height:auto;min-height:unset;overflow:visible;padding:12px}
+  .hero .lead{font-size:15px;line-height:1.7}
+  .preview{grid-template-columns:60px minmax(0,1fr);min-height:290px}
+  .preview>aside{padding:12px 7px}
+  .preview>aside .brand{font-size:8px;gap:3px}
+  .preview>aside .brand-mark{width:16px;height:16px;font-size:9px}
+  .side-line{width:39px;height:6px;margin:14px 0 0 3px}
+  .side-line.active{width:46px}
+  .preview-main{padding:12px 10px}
+  .preview-title small{font-size:8px}
+  .preview-title h3{font-size:13px;margin:5px 0 10px}
+  .stat-row{gap:6px}
+  .stat-row>div{padding:8px 7px}
+  .stat-row small,.stat-row em{font-size:9px}
+  .chart-head{font-size:9px}
+  .chart-box svg{height:68px}
+  .preview-bottom{font-size:9px;gap:5px;flex-wrap:wrap}
+  .assistant-preview-window{border-radius:16px}
+  .assistant-preview-head{gap:9px;padding:10px 11px}
+  .assistant-preview-head img{width:42px;height:42px}
+  .assistant-preview-head b{font-size:13px}
+  .assistant-preview-head small,.assistant-preview-live{font-size:10px}
+  .assistant-preview-messages{gap:9px;padding:12px}
+  .assistant-preview-message{max-width:96%;padding:10px 12px;font-size:12px;line-height:1.5}
+  .assistant-preview-action{padding:7px 10px;font-size:10px}
+  .assistant-preview-chips{gap:7px;padding:0 12px 12px}
+  .assistant-preview-chips span{padding:6px 9px;font-size:9px}
+  .assistant-promo-copy>p{font-size:15px;line-height:1.7}
+  .assistant-promo-points span{font-size:13px}
+  .section-heading h2,.how-grid h2{font-size:29px;line-height:1.2}
+  .section-heading p,.how-grid>div>p{font-size:14px;line-height:1.7}
+  .feature-card{min-height:unset;padding:18px}
+  .feature-card h3{font-size:14px;line-height:1.35}
+  .feature-card p{font-size:12px;line-height:1.6}
+  .step h3{font-size:14px}
+  .step p{font-size:12px;line-height:1.6}
+  .cta-band p{font-size:13px;line-height:1.6}
+  .footer-links a{font-size:12px}
+  .footer-bottom{font-size:11px}
+}
 .section{padding-top:90px;padding-bottom:90px}
 .section-heading{margin-bottom:38px}
 .feature-grid{gap:16px}
@@ -430,3 +472,5 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 @media(max-width:1000px){.hero{min-height:unset;padding-top:38px}.assistant-promo-card{grid-template-columns:.85fr 1.15fr}.assistant-promo-copy{padding:38px 32px}}
 @media(max-width:700px){.hero{padding-top:42px;padding-bottom:32px}.hero h1{font-size:clamp(42px,10vw,54px)}.hero-art{height:350px}.assistant-promo{padding-top:54px;padding-bottom:16px}.assistant-promo-card{grid-template-columns:1fr;border-radius:22px}.assistant-promo-visual{min-height:310px;height:310px}.assistant-promo-copy{padding:30px 24px 34px}.assistant-promo-copy h2{font-size:31px}.assistant-visual-orbit{width:118px;height:118px;border-radius:36px}.assistant-visual-chat-user{right:6%;top:15%}.assistant-visual-chat-reply{left:5%;top:48%}.section{padding-top:64px;padding-bottom:64px}.feature-card{min-height:185px;padding:20px 17px}.how-section{padding:64px 0}.cta-band{margin-top:40px;margin-bottom:40px;padding:28px 24px;border-radius:18px}}
 @media(max-width:400px){.assistant-promo-visual{height:270px;min-height:270px}.assistant-promo-copy{padding:25px 19px}.assistant-promo-copy h2{font-size:28px}.assistant-promo-points span{font-size:11px}.assistant-visual-chat{padding:10px 12px;font-size:10px}.assistant-visual-chat-user{right:5%}.assistant-visual-chat-reply{left:4%}.cta-band{padding:24px 20px}}
+@media(max-width:700px){.assistant-promo-visual{height:auto;min-height:0;overflow:visible;padding:12px}}
+@media(max-width:960px){.website-subnav{top:68px}}
