@@ -446,8 +446,28 @@ export async function generateAiPostOptimization({
         readOnly: false
       });
 
+      const extractParsedAi = (response) => {
+        if (!response || response.status < 200 || response.status >= 300) return null;
+        const raw = String(response.json?.choices?.[0]?.message?.content || '')
+          .replace(/<think>[\s\S]*?<\/think>/gi, '')
+          .replace(/```json\s*/gi, '')
+          .replace(/```/g, '')
+          .trim();
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (!match) return null;
+        try {
+          const obj = JSON.parse(match[0]);
+          if (obj && obj.title && (obj.introHtml || obj.intro)) return obj;
+        } catch {
+          return null;
+        }
+        return null;
+      };
+
       let res = await callCompletion(cfg.model, true);
-      if ((res.status === 404 || res.status === 400 || res.status === 429 || res.status === 503) && cfg.provider === 'groq') {
+      let parsed = extractParsedAi(res);
+
+      if (!parsed && cfg.provider === 'groq') {
         const modelsRes = await aiHttp.request({
           baseUrl: cfg.baseUrl,
           path: '/openai/v1/models',
@@ -455,8 +475,8 @@ export async function generateAiPostOptimization({
           method: 'GET',
           headers: { authorization: `Bearer ${cfg.apiKey}` },
           readOnly: true
-        });
-        const available = (Array.isArray(modelsRes.json?.data) ? modelsRes.json.data : [])
+        }).catch(() => null);
+        const available = (Array.isArray(modelsRes?.json?.data) ? modelsRes.json.data : [])
           .map(m => String(m?.id || ''))
           .filter(id => id && id !== cfg.model && !/whisper|guard|tts|safeguard|orpheus|playai/i.test(id));
         const preferredOrder = [
@@ -468,11 +488,19 @@ export async function generateAiPostOptimization({
           'qwen/qwen3-32b',
           'gemma2-9b-it'
         ];
-        const fallbackModel = preferredOrder.find(p => available.includes(p)) || available[0];
-        if (fallbackModel) {
+        const candidates = [
+          ...preferredOrder.filter(p => available.length === 0 || available.includes(p)),
+          ...available.filter(a => !preferredOrder.includes(a))
+        ].slice(0, 3);
+
+        for (const fallbackModel of candidates) {
           res = await callCompletion(fallbackModel, true);
+          parsed = extractParsedAi(res);
+          if (parsed) break;
           if (res.status === 400) {
             res = await callCompletion(fallbackModel, false);
+            parsed = extractParsedAi(res);
+            if (parsed) break;
           }
         }
       }
@@ -481,10 +509,7 @@ export async function generateAiPostOptimization({
         const errMsg = res.json?.error?.message || String(res.body || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 180) || `HTTP ${res.status}`;
         throw new Error(`HTTP ${res.status}: ${errMsg}`);
       }
-      const rawText = String(res.json?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
+      if (parsed) {
         const aiIntro = parsed.introHtml || parsed.intro || '';
         if (parsed.title && aiIntro) {
           let mergedContent = rawHtml;
