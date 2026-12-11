@@ -180,6 +180,9 @@ async function runTaskLogic(job, website) {
   const scope = { owner: job.owner, websiteId: job.websiteId };
 
   if (taskType === 'auto_publish') {
+    const activeBatch = Array.isArray(job.config?.activeBatchIds) && job.config.activeBatchIds.length > 0
+      ? job.config.activeBatchIds
+      : null;
     return runAutoPublishForWebsite({
       owner: job.owner,
       websiteId: job.websiteId,
@@ -187,7 +190,8 @@ async function runTaskLogic(job, website) {
       dailyDraftPublishLimit: job.config?.dailyDraftPublishLimit ?? 5,
       gapMinutes: job.config?.gapMinutes ?? 0,
       excludedRemoteIds: job.config?.excludedRemoteIds || [],
-      plannedRemoteIds: job.config?.plannedRemoteIds || null
+      plannedRemoteIds: activeBatch || job.config?.plannedRemoteIds || null,
+      strictPlannedOnly: Boolean(activeBatch)
     });
   }
 
@@ -517,7 +521,11 @@ export async function executeAutomationJob({ jobId = null, actor = null, now = n
     const result = await runTaskLogic(job, website);
     const completedAt = new Date();
     const gapMins = job.taskType === 'auto_publish' ? Number(job.config?.gapMinutes || 0) : 0;
-    const nextExecution = (gapMins > 0 && result.remainingForToday > 0 && result.processedCount > 0)
+    const remainingIds = job.taskType === 'auto_publish' && Array.isArray(result.remainingQueueIds)
+      ? result.remainingQueueIds
+      : [];
+    const hasMoreInBatch = gapMins > 0 && remainingIds.length > 0;
+    const nextExecution = hasMoreInBatch
       ? new Date(completedAt.getTime() + gapMins * 60_000)
       : computeNextExecution(job.frequency || 'daily', job.timezone || 'UTC', completedAt, {
         hour: job.scheduleHour ?? 9,
@@ -525,6 +533,12 @@ export async function executeAutomationJob({ jobId = null, actor = null, now = n
         weekday: job.scheduleWeekday
       });
     const nextStatus = job.frequency === 'manual' ? 'completed' : 'scheduled';
+    const batchConfigUpdates = job.taskType === 'auto_publish'
+      ? {
+        'config.activeBatchIds': hasMoreInBatch ? remainingIds : null,
+        'config.plannedRemoteIds': hasMoreInBatch ? remainingIds : null
+      }
+      : {};
 
     const updatedJob = await AutomationJob.findOneAndUpdate(
       { _id: job._id, leaseId },
@@ -535,7 +549,8 @@ export async function executeAutomationJob({ jobId = null, actor = null, now = n
           nextExecution,
           retryCount: 0,
           lastError: null,
-          lastResult: { ...result, completedAt }
+          lastResult: { ...result, completedAt },
+          ...batchConfigUpdates
         },
         $unset: { leaseId: 1, leaseUntil: 1 }
       },

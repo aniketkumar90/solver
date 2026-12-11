@@ -437,7 +437,9 @@ router.patch('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeR
     if (!existing) return res.status(404).json({ error: 'Automation job not found.' });
     const updates = { ...input };
     if (input.config && existing.config) {
-      updates.config = { ...existing.config, ...input.config };
+      updates.config = { ...existing.config, ...input.config, activeBatchIds: null };
+    } else if (input.config) {
+      updates.config = { ...input.config, activeBatchIds: null };
     }
     if (input.timezone) updates.timezone = validateTimezone(input.timezone);
     if (input.status === 'paused') updates.pausedAt = new Date();

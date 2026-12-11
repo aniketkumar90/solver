@@ -61,7 +61,7 @@ function verifyProposedPostRules(originalFields = {}, proposedFields = {}) {
   const origWords = String(originalFields.content || originalFields.contentHtml || originalFields.body || '')
     .replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
   const newWords = content.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
-  if (origWords >= 120 && newWords < Math.floor(origWords * 0.8)) {
+  if (origWords >= 120 && newWords < Math.floor(origWords * 0.5)) {
     issues.push(`Content unexpectedly shortened (${newWords} vs ${origWords} words)`);
   }
   return issues;
@@ -115,6 +115,7 @@ function computeQueueAndHistory({
   dailyDraftPublishLimit = 5,
   excludedRemoteIds = [],
   plannedRemoteIds = null,
+  strictPlannedOnly = false,
   now = new Date()
 }) {
   const cooldownCutoff = now.getTime() - COOLDOWN_MS;
@@ -170,20 +171,22 @@ function computeQueueAndHistory({
     }
   }
 
-  for (const it of eligibleDraftsAll) {
-    if (plannedDrafts.length >= draftLimit) break;
-    const id = String(it.remoteId || '');
-    if (!pickedDraftIds.has(id)) {
-      plannedDrafts.push(it);
-      pickedDraftIds.add(id);
+  if (!strictPlannedOnly) {
+    for (const it of eligibleDraftsAll) {
+      if (plannedDrafts.length >= draftLimit) break;
+      const id = String(it.remoteId || '');
+      if (!pickedDraftIds.has(id)) {
+        plannedDrafts.push(it);
+        pickedDraftIds.add(id);
+      }
     }
-  }
-  for (const it of eligiblePublishedAll) {
-    if (plannedPublished.length >= updateLimit) break;
-    const id = String(it.remoteId || '');
-    if (!pickedPubIds.has(id)) {
-      plannedPublished.push(it);
-      pickedPubIds.add(id);
+    for (const it of eligiblePublishedAll) {
+      if (plannedPublished.length >= updateLimit) break;
+      const id = String(it.remoteId || '');
+      if (!pickedPubIds.has(id)) {
+        plannedPublished.push(it);
+        pickedPubIds.add(id);
+      }
     }
   }
 
@@ -283,6 +286,7 @@ export async function runAutoPublishForWebsite({
   maxPosts = null,
   excludedRemoteIds = [],
   plannedRemoteIds = null,
+  strictPlannedOnly = false,
   requireAi = Boolean(String(process.env.GROQ_API_KEY || process.env.XAI_API_KEY || '').trim()),
   httpClient = new SafeApiHttpClient({ timeoutMs: 20000 })
 }) {
@@ -304,7 +308,8 @@ export async function runAutoPublishForWebsite({
     dailyUpdateLimit,
     dailyDraftPublishLimit,
     excludedRemoteIds,
-    plannedRemoteIds
+    plannedRemoteIds,
+    strictPlannedOnly
   });
 
   const effectiveMax = maxPosts ?? (Number(gapMinutes) > 0 ? 1 : Math.min(3, fullQueue.length));
@@ -455,12 +460,16 @@ export async function runAutoPublishForWebsite({
     ? ` Next post scheduled automatically after ${gapMinutes >= 1 ? `${gapMinutes} min` : `${Math.round(gapMinutes * 60)} sec`}.`
     : '';
 
+  const remainingQueue = fullQueue.slice(queue.length);
+  const remainingQueueIds = remainingQueue.map(({ item }) => String(item.remoteId || '')).filter(Boolean);
+
   return {
     ok: true,
     updatedPublishedCount,
     publishedDraftCount,
     processedCount: updatedPublishedCount + publishedDraftCount,
-    remainingForToday: Math.max(0, fullQueue.length - queue.length),
+    remainingForToday: remainingQueue.length,
+    remainingQueueIds,
     items: results,
     summary: `Auto-Publisher processed ${updatedPublishedCount + publishedDraftCount} post(s) (${publishedDraftCount} drafts published, ${updatedPublishedCount} published posts refreshed with today's date).${gapNote}`
   };
