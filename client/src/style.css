@@ -312,6 +312,8 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 
 .assistant-fab{position:fixed;right:24px;bottom:24px;width:54px;height:54px;border-radius:999px;border:none;background:linear-gradient(135deg,#ff5a1f,#ff7a3d);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 25px rgba(255,90,31,.35);z-index:60;transition:transform .15s ease,box-shadow .15s ease}
 .assistant-fab:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(255,90,31,.45)}
+.assistant-fab{overflow:hidden;padding:0;border:2px solid #fff}
+.assistant-fab img{width:100%;height:100%;object-fit:cover;object-position:center 30%;border-radius:inherit}
 .assistant-drawer{position:fixed;right:24px;bottom:88px;width:min(400px,calc(100vw - 24px));max-height:min(580px,calc(100vh - 110px));background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 20px 50px rgba(15,23,42,.18);display:flex;flex-direction:column;overflow:hidden;z-index:60}
 .assistant-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#0f172a;color:#fff}
 .assistant-head b{display:block;font-size:14px}

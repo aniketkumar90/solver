@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Send, X, ArrowRight } from 'lucide-react';
+import { Send, X, ArrowRight } from 'lucide-react';
 import { api } from './api';
 
 const QUICK_PROMPTS = [
@@ -97,7 +97,7 @@ export default function SolverAssistant({ user }) {
         aria-label={open ? 'Close SOLVER AI Assistant' : 'Open SOLVER AI Assistant'}
         title="SOLVER AI Assistant"
       >
-        {open ? <X size={22} /> : <Bot size={22} />}
+        {open ? <X size={22} /> : <img src="/assets/assistant-avatar.png" alt="" />}
       </button>
 
       {open && (
