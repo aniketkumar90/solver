@@ -357,3 +357,8 @@ h1,h2,h3,h4,.page-title h1,.panel-heading h1,.panel-heading h2,.stat-card>strong
 .assistant-msg.assistant{border-color:#e6ebf3}.assistant-msg.user{background:#17243d}
 .assistant-form{padding:11px 12px}.assistant-form input{border-radius:12px}.assistant-form .btn{border-radius:12px}
 @media(max-width:700px){.hero{background:radial-gradient(ellipse at 72% 63%,rgba(255,238,226,.48),transparent 42%)}.float-note{right:0;bottom:2px;max-width:calc(100% - 8px)}.assistant-launcher{right:14px;bottom:9px}.assistant-drawer{right:12px;bottom:99px;width:calc(100vw - 24px);max-height:calc(100vh - 122px)}}
+.public-nav{position:sticky;top:0;z-index:100;background:rgba(247,248,250,.94);backdrop-filter:blur(14px);border-bottom:1px solid rgba(15,23,42,.06)}
+.app-header{position:sticky;top:0;z-index:50}
+.website-subnav{top:68px;height:calc(100vh - 68px);z-index:35}
+@media(max-width:960px){.website-subnav{top:58px;height:auto}}
+@media(max-width:700px){.app-shell{overflow-x:clip}}
