@@ -90,22 +90,28 @@ export default function SolverAssistant({ user }) {
 
   return (
     <>
-      <button
-        type="button"
-        className="assistant-fab"
-        onClick={() => setOpen(v => !v)}
-        aria-label={open ? 'Close SOLVER AI Assistant' : 'Open SOLVER AI Assistant'}
-        title="SOLVER AI Assistant"
-      >
-        {open ? <X size={22} /> : <img src="/assets/assistant-avatar.png" alt="" />}
-      </button>
+      <div className="assistant-launcher">
+        <button
+          type="button"
+          className="assistant-fab"
+          onClick={() => setOpen(v => !v)}
+          aria-label={open ? 'Close SOLVER AI Assistant' : 'Open SOLVER AI Assistant'}
+          title="SOLVER AI Assistant"
+        >
+          {open ? <X size={22} /> : <img src="/assets/assistant-avatar.png" alt="" />}
+        </button>
+        {!open && <span className="assistant-greeting">Namaste</span>}
+      </div>
 
       {open && (
         <aside className="assistant-drawer" aria-label="SOLVER AI Assistant">
           <div className="assistant-head">
-            <div>
+            <div className="assistant-head-brand">
+              <img className="assistant-head-avatar" src="/assets/assistant-avatar.png" alt="SOLVER AI Assistant" />
+              <div className="assistant-head-copy">
               <b>SOLVER AI Assistant</b>
               <small>Manage websites, rules &amp; auto-publish</small>
+              </div>
             </div>
             <button type="button" className="assistant-close" onClick={() => setOpen(false)} aria-label="Close">
               <X size={16} />
