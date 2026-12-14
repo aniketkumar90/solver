@@ -58,18 +58,48 @@ export function CanvaPage() {
           </div>
         </div>
 
-        <div className="form-grid">
-          <label>
+        <div
+          className="form-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '14px',
+            marginTop: '14px',
+            marginBottom: '12px',
+          }}
+        >
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 500 }}>
             Website
-            <select value={websiteId} onChange={e => setWebsiteId(e.target.value)}>
+            <select
+              value={websiteId}
+              onChange={e => setWebsiteId(e.target.value)}
+              style={{
+                padding: '9px 11px',
+                borderRadius: '9px',
+                border: '1px solid #d9deea',
+                background: '#fff',
+                fontSize: '13px',
+              }}
+            >
               {websites.map(w => (
                 <option key={w.websiteId} value={w.websiteId}>{w.name}</option>
               ))}
             </select>
           </label>
-          <label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 500 }}>
             Status
-            <input readOnly value={status.connected ? `Connected${status.connectedAt ? ` (${new Date(status.connectedAt).toLocaleDateString()})` : ''}` : 'Not connected'} />
+            <input
+              readOnly
+              value={status.connected ? `Connected${status.connectedAt ? ` (${new Date(status.connectedAt).toLocaleDateString()})` : ''}` : 'Not connected'}
+              style={{
+                padding: '9px 11px',
+                borderRadius: '9px',
+                border: '1px solid #d9deea',
+                background: '#f8fafc',
+                color: '#475569',
+                fontSize: '13px',
+              }}
+            />
           </label>
         </div>
 
