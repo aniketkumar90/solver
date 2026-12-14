@@ -169,15 +169,11 @@ export async function generateCanvaFeaturedWebp({
   };
 }
 
-export async function getCanvaUserProfile({ accessToken, httpClient = new SafeApiHttpClient({ timeoutMs: 10000 }) }) {
-  const res = await httpClient.request({
-    baseUrl: 'https://api.canva.com',
-    path: '/rest/v1/users/me/profile',
-    allowedPathPrefixes: ['/rest/v1/users/me/profile'],
-    method: 'GET',
-    headers: {
-      authorization: `Bearer ${accessToken}`
-    }
+export async function getCanvaUserProfile({ accessToken }) {
+  const res = await fetch('https://api.canva.com/rest/v1/users/me/profile', {
+    headers: { Authorization: `Bearer ${accessToken}` }
   });
-  return res.data?.profile || res.data || null;
+  if (!res.ok) return null;
+  const json = await res.json().catch(() => null);
+  return json?.profile || json || null;
 }
