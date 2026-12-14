@@ -3,17 +3,23 @@ import { Link } from 'react-router-dom';
 import { api } from './api';
 
 export function CanvaPage() {
-  const [websites, setWebsites] = useState([]);
   const [websiteId, setWebsiteId] = useState('');
   const [status, setStatus] = useState({ configuredOnServer: false, connected: false, brandTemplateId: '', connectedAt: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const canvaState = params.get('canva');
+    const reason = params.get('reason');
+    if (canvaState === 'connected') setNotice('Canva account connected successfully.');
+    else if (canvaState === 'expired') setError('Canva OAuth session expired. Please try Connect Canva again.');
+    else if (canvaState === 'error') setError(`Canva connection failed${reason ? `: ${reason}` : '.'}`);
+
     api.get('/websites', { params: { limit: 50 } })
       .then(r => {
         const items = r.data?.items || [];
-        setWebsites(items);
         if (items.length > 0) setWebsiteId(items[0].websiteId);
       })
       .catch(() => {});
@@ -42,11 +48,12 @@ export function CanvaPage() {
   return (
     <div className="stack">
       {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert success">{notice}</div>}
       <section className="panel">
         <div className="panel-heading">
           <div>
             <h2>Canva Connect (WebP Featured Images)</h2>
-            <p>Connect your Canva account per website to autofill Brand Templates, export, and convert to .webp automatically.</p>
+            <p>Connect your Canva account to autofill Brand Templates, export, and convert to .webp automatically.</p>
           </div>
           <div className="panel-actions">
             <span className={`status ${status.connected ? 'connected' : 'pending'}`}>
@@ -69,25 +76,7 @@ export function CanvaPage() {
           }}
         >
           <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 500 }}>
-            Website
-            <select
-              value={websiteId}
-              onChange={e => setWebsiteId(e.target.value)}
-              style={{
-                padding: '9px 11px',
-                borderRadius: '9px',
-                border: '1px solid #d9deea',
-                background: '#fff',
-                fontSize: '13px',
-              }}
-            >
-              {websites.map(w => (
-                <option key={w.websiteId} value={w.websiteId}>{w.name}</option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 500 }}>
-            Status
+            Canva Account
             <input
               readOnly
               value={status.connected ? `Connected${status.connectedAt ? ` (${new Date(status.connectedAt).toLocaleDateString()})` : ''}` : 'Not connected'}
