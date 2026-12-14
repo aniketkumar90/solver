@@ -628,9 +628,14 @@ export async function generateAiPostOptimization({
             const lastStop = Math.max(sliced.lastIndexOf('.'), sliced.lastIndexOf('!*'), sliced.lastIndexOf('*'));
             cappedIntroText = lastStop > 200 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.replace(/[,\s]+$/, '')}.`;
           }
-          const boldedIntroText = isEducationSite
-            ? cappedIntroText.replace(/\b(admissions?(?:\s+are\s+open|\s+open)?)\b/gi, '<strong>$1</strong>')
-            : cappedIntroText;
+          let boldedIntroText = cappedIntroText;
+          const fkEsc = String(parsed.focusKeyword || item.focusKeyword || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (fkEsc.length >= 3) {
+            boldedIntroText = boldedIntroText.replace(new RegExp(`\\b(${fkEsc})\\b`, 'i'), '<strong>$1</strong>');
+          }
+          if (isEducationSite) {
+            boldedIntroText = boldedIntroText.replace(/(?<!<strong>)\b(admissions?(?:\s+are\s+open|\s+open)?)\b(?![^<]*<\/strong>)/gi, '<strong>$1</strong>');
+          }
           const cleanIntro = ensureJustifiedParagraphs(`<p style="text-align: justify;">${boldedIntroText}</p>`);
           if (firstHeadingIdx > 0) {
             mergedContent = `${cleanIntro}\n${rawHtml.slice(firstHeadingIdx)}`;
