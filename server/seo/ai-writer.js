@@ -675,15 +675,19 @@ export async function generateAiPostOptimization({
           }
           const origTitle = String(item.title || '').replace(/&#038;/g, '&').trim();
           const aiTitle = String(parsed.title || origTitle).replace(/&#038;/g, '&').trim();
-          let finalTitle = origTitle.length >= 40 && origTitle.length <= 70
+          let finalTitle = origTitle.length >= 40 && origTitle.length <= 115
             ? refreshOutdatedContentDates(origTitle, now)
             : refreshOutdatedContentDates(aiTitle, now);
-          if (finalTitle.length > 75) {
-            finalTitle = finalTitle.slice(0, 72).replace(/\s+\S*$/, '').trim();
+          if (finalTitle.length > 115) {
+            finalTitle = finalTitle.slice(0, 112).replace(/\s+\S*$/, '').replace(/[,&:\-|/\s]+$/, '').trim();
+          } else {
+            finalTitle = finalTitle.replace(/[,&:\-|/\s]+$/, '').trim();
           }
           let finalMetaTitle = refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now);
           if (finalMetaTitle.length > 75) {
-            finalMetaTitle = finalMetaTitle.slice(0, 72).replace(/\s+\S*$/, '').trim();
+            finalMetaTitle = finalMetaTitle.slice(0, 72).replace(/\s+\S*$/, '').replace(/[,&:\-|/\s]+$/, '').trim();
+          } else {
+            finalMetaTitle = finalMetaTitle.replace(/[,&:\-|/\s]+$/, '').trim();
           }
           let finalMetaDesc = refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now);
           if (finalMetaDesc.length < 80) {
@@ -735,5 +739,84 @@ export async function generateAiPostOptimization({
     aiWarning,
     summary: optimized.summary,
     proposedFields
+  };
+}
+
+export async function generateNewBlogPost({
+  topic,
+  category = 'University',
+  focusKeyword = '',
+  internalLinks = [],
+  siteBaseUrl = '',
+  aiRules = null,
+  httpClient = new SafeApiHttpClient(),
+  env = process.env
+}) {
+  const now = new Date();
+  const currentYear = String(now.getUTCFullYear());
+  const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+  const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
+  const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
+  const cfg = getAiWriterConfig(env);
+  const kw = String(focusKeyword || topic).trim();
+  const slugBase = kw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+
+  if (!cfg.configured) {
+    throw new Error('GROQ_API_KEY is not configured on solver-api.');
+  }
+
+  const isEdu = effRules.mode === 'education' || (effRules.mode === 'auto' && /(?:university|college|distance|course|education|dleducationconnect)/i.test(`${siteBaseUrl} ${topic} ${category}`));
+  const prompt = [
+    `You are an expert human SEO writer${siteBaseUrl ? ` for ${siteBaseUrl}` : ''}. Write a complete, original, high-converting ${category} blog post for "${topic}" (Focus Keyword: "${kw}", Year: ${currentYear}).`,
+    `Return ONLY valid JSON with keys: title, slug, metaTitle, metaDescription, focusKeyword, contentHtml.`,
+    `Rules:`,
+    `1. Title: Complete, natural, high-CTR title (never cut off mid-phrase).`,
+    `2. Intro: Single justified <p style="text-align: justify;">...</p> of 75-95 words (6-7 lines, zero <a> links).`,
+    isEdu
+      ? `3. Structure: Include <h3><strong><font color="#2563eb">${kw} Latest Updates ${currentYear}:</font></strong></h3> with 2 short sentences + tentative deadline ${futureLabel}*, followed by Highlights/Overview <table>, Eligibility, Fees, Admission Process, Documents Required, and <h2><strong>Frequently Asked Questions</strong></h2> (4-5 Q&As).`
+      : `3. Structure: Include clear <h2>/<h3> sections, a summary <table>, practical bullet points, and <h2><strong>Frequently Asked Questions</strong></h2> (3-4 Q&As).`,
+    `4. All <p> tags must have style="text-align: justify;".`,
+    `5. Meta Title <= 65 chars, Meta Description 125-160 chars.`,
+    effRules.customInstructions ? `6. Custom Rules: ${effRules.customInstructions}` : ''
+  ].join('\n');
+
+  const aiHttp = new SafeApiHttpClient({ timeoutMs: 30000 });
+  const models = [cfg.model, 'llama-3.1-8b-instant', 'meta-llama/llama-4-scout-17b-16e-instruct'];
+  let parsed = null;
+  for (const m of models) {
+    const res = await aiHttp.request({
+      baseUrl: cfg.baseUrl,
+      path: cfg.path,
+      allowedPathPrefixes: [cfg.path],
+      method: 'POST',
+      headers: { authorization: `Bearer ${cfg.apiKey}`, 'content-type': 'application/json' },
+      body: { model: m, temperature: 0.65, max_tokens: 3200, messages: [{ role: 'user', content: prompt }] },
+      readOnly: false
+    }).catch(() => null);
+    if (!res || res.status < 200 || res.status >= 300) continue;
+    const raw = String(res.json?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) continue;
+    try {
+      const obj = JSON.parse(match[0]);
+      if (obj && obj.title && obj.contentHtml) {
+        parsed = obj;
+        break;
+      }
+    } catch { continue; }
+  }
+  if (!parsed) throw new Error('AI failed to generate a complete blog post. Please try again.');
+
+  const content = ensureJustifiedParagraphs(
+    injectInternalLinks(String(parsed.contentHtml), internalLinks, siteBaseUrl, category, effRules.fallbackLinksHeading)
+  );
+  return {
+    title: String(parsed.title).replace(/[,&:\-|/\s]+$/, '').trim(),
+    slug: String(parsed.slug || slugBase).replace(/^\/+|\/+$/g, ''),
+    metaTitle: String(parsed.metaTitle || parsed.title).slice(0, 72).trim(),
+    metaDescription: String(parsed.metaDescription || '').slice(0, 165).trim(),
+    focusKeyword: String(parsed.focusKeyword || kw).trim(),
+    category,
+    content
   };
 }

@@ -45,7 +45,7 @@ function verifyProposedPostRules(originalFields = {}, proposedFields = {}) {
   const content = String(proposedFields.content || '').trim();
 
   if (!title) issues.push('Title is empty');
-  if (title.length > 75) issues.push(`Title exceeds 75 chars (${title.length})`);
+  if (title.length > 120) issues.push(`Title exceeds 120 chars (${title.length})`);
   if (!metaTitle) issues.push('Meta title is empty');
   if (metaDescription.length < 80 || metaDescription.length > 175) {
     issues.push(`Meta description length (${metaDescription.length}) outside 80-175 chars`);

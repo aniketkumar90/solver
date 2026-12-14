@@ -1,4 +1,4 @@
-import React,{createContext,useContext,useEffect,useState}from'react';import{Link,NavLink,Navigate,Route,Routes,useNavigate,useLocation,useParams,useSearchParams}from'react-router-dom';import{Activity,ArrowRight,BarChart3,Globe2,ShieldCheck,Zap,Menu,X,LogOut,LayoutDashboard,Users,Settings,Plus,Search,Check,ExternalLink,Clock3,AlertCircle,LoaderCircle,Sparkles}from'lucide-react';import{api,saveSession,clearSession}from'./api';import CredentialVault from './CredentialVault.jsx';import WebsiteConnections from './WebsiteConnections.jsx';import ContentWorkspace from './ContentWorkspace.jsx';import AutoPublisher from './AutoPublisher.jsx';import WebsiteAiRules from './WebsiteAiRules.jsx';
+import React,{createContext,useContext,useEffect,useState}from'react';import{Link,NavLink,Navigate,Route,Routes,useNavigate,useLocation,useParams,useSearchParams}from'react-router-dom';import{Activity,ArrowRight,BarChart3,Globe2,ShieldCheck,Zap,Menu,X,LogOut,LayoutDashboard,Users,Settings,Plus,Search,Check,ExternalLink,Clock3,AlertCircle,LoaderCircle,Sparkles,PenSquare}from'lucide-react';import{api,saveSession,clearSession}from'./api';import CredentialVault from './CredentialVault.jsx';import WebsiteConnections from './WebsiteConnections.jsx';import ContentWorkspace from './ContentWorkspace.jsx';import AutoPublisher from './AutoPublisher.jsx';import BlogWriter from './BlogWriter.jsx';import WebsiteAiRules from './WebsiteAiRules.jsx';
 import SolverAssistant from './SolverAssistant.jsx';import AnalyticsAutomationPanel from './AnalyticsAutomationPanel.jsx';import{AnalyticsPage,AutomationPage,BackupsPage,DatesSchedulePage,HistoryPage,KeywordsPage,ProfilePage,SearchConsolePage,SettingsPage}from'./WorkspacePages.jsx';import{AdminJobsPage,AdminSettingsPage}from'./AdminPages.jsx';import SeoDashboard from './SeoDashboard';import WebsiteList from './WebsiteList';import{clearSetupDraft,clearSetupResume,environmentDisplayStatus,readSetupDraft,readSetupResume,saveSetupDraft,saveSetupResume,setupDraftStorageKey,setupResumeStorageKey}from'./website-module';
 const C=createContext(null);const useAuth=()=>useContext(C);const initials=n=>(n||'S').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
 function AuthProvider({children}){const[user,setUser]=useState(()=>{try{return JSON.parse(localStorage.getItem('solver_user'))}catch{return null}});return <C.Provider value={{user,setUser}}>{children}</C.Provider>}
@@ -209,6 +209,7 @@ function WebsiteDetails({admin=false}){
   const siteTabs=[
     ['overview','Overview & Discovery',Globe2],
     ['blogs','Blogs & Content',Activity],
+    ['writer','Blog Writer',PenSquare],
     ['autopublish','Auto Publisher',Clock3],
     ['rules','AI Rules',Sparkles],
     ['connections','Connections',ExternalLink],
@@ -243,6 +244,7 @@ function WebsiteDetails({admin=false}){
         </>
       )}
       {activeTab==='blogs'&&<ContentWorkspace websiteId={websiteId} readOnly={admin}/>}
+      {activeTab==='writer'&&<BlogWriter websiteId={websiteId} readOnly={admin}/>}
       {activeTab==='autopublish'&&<AutoPublisher websiteId={websiteId} readOnly={admin}/>}
       {activeTab==='rules'&&<WebsiteAiRules websiteId={websiteId} readOnly={admin}/>}
       {activeTab==='connections'&&<WebsiteConnections websiteId={websiteId} readOnly={admin}/>}
