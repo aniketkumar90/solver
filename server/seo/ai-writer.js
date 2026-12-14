@@ -501,7 +501,7 @@ export async function generateAiPostOptimization({
         effRules.latestUpdatesStyle === 'none'
           ? `3. LATEST UPDATES: Return latestUpdateText as "" (empty string).`
           : (isEducationSite
-            ? `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 34 words total, NO HTML tags). Include the University/Course name AND the actual program types/courses it offers from the article (e.g., UG, PG, Diploma, Certificate, PhD — only what that university/course provides), plus the deadline. Vary phrasing naturally — e.g. "Mangalore University has started admission for UG, PG, Diploma, and Certificate courses for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`
+            ? `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 34 words total, NO HTML tags). NEVER write "No new updates" or "No updates". ALWAYS state that admissions are open/ongoing with the University/Course name, offered program types (e.g., UG, PG, Diploma, Certificate, PhD), and the official or tentative (*) deadline (e.g. ${futureLabel}*).`
             : `3. SHORT KEY UPDATE (latestUpdateText): Return ONLY 1-2 short, plain sentences (max 28 words total, NO HTML tags) highlighting what is updated for ${currentYear}.`),
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
         `5. HIGH-CTR META TITLE & META DESCRIPTION: Make metaTitle (<= 65 chars) click-worthy with ${currentYear} + Fees/Last Date hook. Make metaDescription (125-160 chars) include focusKeyword${isEducationSite ? ', fee range from the article (if available), UGC-DEB/NAAC approval (if applicable), and admission deadline' : ' and a clear reader benefit'}.`,
@@ -629,9 +629,12 @@ export async function generateAiPostOptimization({
             mergedContent = `${cleanIntro}\n${rawHtml}`;
           }
           if (parsed.latestUpdateText) {
-            const shortUpdate = String(parsed.latestUpdateText).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-            const sourceLink = sourceHref ? ` <b><font color="#2563eb"><a href="${sourceHref}" target="_blank" rel="noopener noreferrer">Source</a></font></b>` : '';
+            let shortUpdate = String(parsed.latestUpdateText).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
             const topicPrefix = String(item.focusKeyword || parsed.title || '').replace(/\s+(?:Admission|20\d{2}).*$/i, '').trim() || 'Admission';
+            if (isEducationSite && (/no\s+(?:new\s+)?updates?/i.test(shortUpdate) || !/\b\d{1,2}\s+[A-Za-z]+\s+20\d{2}\*?/.test(shortUpdate))) {
+              shortUpdate = `${topicPrefix} has started admission for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit their forms before ${futureLabel}*.`;
+            }
+            const sourceLink = sourceHref ? ` <b><font color="#2563eb"><a href="${sourceHref}" target="_blank" rel="noopener noreferrer">Source</a></font></b>` : '';
             const latestBlock = `<h3><strong><font color="#2563eb">${topicPrefix} Latest Updates ${currentYear}:</font></strong></h3>\n<ul><li><p style="text-align: justify;">${shortUpdate}${sourceLink}</p></li></ul>`;
             if (latestRx.test(mergedContent)) {
               mergedContent = mergedContent.replace(latestRx, latestBlock);
