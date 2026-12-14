@@ -246,9 +246,14 @@ function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', ca
   }
 
   if (existingInternalCount + added < 2 && usedCandidates.length > 0 && !/Students can check(?: out)? some other|Related articles/i.test(bodyPart)) {
-    const picks = usedCandidates.slice(0, Math.min(3, 3 - (existingInternalCount + added)));
+    const isCourseItem = (label, url) => /\b(b\.?a|b\.?sc|b\.?com|b\.?ed|bba|bca|bsw|bjmc|m\.?a|m\.?sc|m\.?com|mba|mca|diploma|pg\s*diploma|certificate|phd|blis|mlis)\b/i.test(`${label} ${url}`) && !/\buniversity\b/i.test(`${label} ${url}`);
+    const sameCat = usedCandidates.filter(c => categoryType === 'Courses' ? isCourseItem(c.label, c.url) : !isCourseItem(c.label, c.url));
+    const pool = sameCat.length > 0 ? sameCat : usedCandidates;
+    const picks = pool.slice(0, Math.min(3, 3 - (existingInternalCount + added)));
     const labelNoun = categoryType === 'Courses' ? 'courses' : 'universities';
-    const headingText = String(customHeading || '').trim() || `Students can check some other ${labelNoun}`;
+    const headingText = (customHeading && !/Students can check some other (?:courses|universities)/i.test(customHeading))
+      ? String(customHeading).trim()
+      : `Students can check some other ${labelNoun}`;
     const linksBlock = `\n<h3><strong>${headingText}</strong></h3>\n<ul>\n${picks.map(p => `<li><p style="text-align: justify;"><a href="${p.url}" target="_blank" rel="noopener noreferrer">${p.label}</a></p></li>`).join('\n')}\n</ul>\n`;
     bodyPart = `${bodyPart.trimEnd()}${linksBlock}`;
   }
