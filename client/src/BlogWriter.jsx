@@ -59,6 +59,11 @@ export function CanvaPage() {
             <span className={`status ${status.connected ? 'connected' : 'pending'}`}>
               {status.connected ? 'Connected' : 'Not Connected'}
             </span>
+            {status.connected && (
+              <button type="button" className="btn btn-outline" onClick={connectCanva} disabled={busy || !websiteId}>
+                + Add another Canva account
+              </button>
+            )}
             <button type="button" className="btn btn-dark" onClick={connectCanva} disabled={busy || !websiteId}>
               {busy ? 'Connecting…' : (status.connected ? 'Reconnect Canva' : 'Connect Canva')}
             </button>
