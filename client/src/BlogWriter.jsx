@@ -1,8 +1,91 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from './api';
+
+export function CanvaPage() {
+  const [websites, setWebsites] = useState([]);
+  const [websiteId, setWebsiteId] = useState('');
+  const [status, setStatus] = useState({ configuredOnServer: false, connected: false, brandTemplateId: '', connectedAt: null });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.get('/websites', { params: { limit: 50 } })
+      .then(r => {
+        const items = r.data?.items || [];
+        setWebsites(items);
+        if (items.length > 0) setWebsiteId(items[0].websiteId);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!websiteId) return;
+    api.get(`/websites/${websiteId}/canva/status`)
+      .then(r => setStatus(r.data || {}))
+      .catch(() => {});
+  }, [websiteId]);
+
+  async function connectCanva() {
+    if (!websiteId) return;
+    setBusy(true); setError('');
+    try {
+      const r = await api.get(`/websites/${websiteId}/canva/oauth/start`);
+      if (r.data?.url) window.location.href = r.data.url;
+    } catch (e) {
+      setError(e.response?.data?.error || 'Could not start Canva OAuth.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      {error && <div className="alert error">{error}</div>}
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Canva Connect (WebP Featured Images)</h2>
+            <p>Connect your Canva account per website to autofill Brand Templates, export, and convert to .webp automatically.</p>
+          </div>
+          <div className="panel-actions">
+            <span className={`status ${status.connected ? 'connected' : 'pending'}`}>
+              {status.connected ? 'Connected' : 'Not Connected'}
+            </span>
+            <button type="button" className="btn btn-dark" onClick={connectCanva} disabled={busy || !websiteId}>
+              {busy ? 'Connecting…' : (status.connected ? 'Reconnect Canva' : 'Connect Canva')}
+            </button>
+          </div>
+        </div>
+
+        <div className="form-grid">
+          <label>
+            Website
+            <select value={websiteId} onChange={e => setWebsiteId(e.target.value)}>
+              {websites.map(w => (
+                <option key={w.websiteId} value={w.websiteId}>{w.name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Status
+            <input readOnly value={status.connected ? `Connected${status.connectedAt ? ` (${new Date(status.connectedAt).toLocaleDateString()})` : ''}` : 'Not connected'} />
+          </label>
+        </div>
+
+        {!status.configuredOnServer && (
+          <p style={{ color: '#64748b', marginTop: '12px' }}>
+            Add <code>CANVA_CLIENT_ID</code> and <code>CANVA_CLIENT_SECRET</code> on <code>solver-api</code> to enable live Canva OAuth.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
 
 export default function BlogWriter({ websiteId, readOnly = false }) {
   const [canvaStatus, setCanvaStatus] = useState({ configuredOnServer: false, connected: false, brandTemplateId: '' });
+  const [canvaAccount, setCanvaAccount] = useState('default');
   const [topic, setTopic] = useState('');
   const [category, setCategory] = useState('University');
   const [focusKeyword, setFocusKeyword] = useState('');
@@ -16,30 +99,14 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
   const [notice, setNotice] = useState('');
   const [warning, setWarning] = useState('');
 
-  async function loadCanva() {
-    try {
-      const r = await api.get(`/websites/${websiteId}/canva/status`);
-      setCanvaStatus(r.data || {});
-      if (r.data?.brandTemplateId) setBrandTemplateId(r.data.brandTemplateId);
-    } catch {
-      // ignore
-    }
-  }
-
-  useEffect(() => { loadCanva(); }, [websiteId]);
-
-  async function connectCanva() {
-    if (readOnly) return;
-    setBusy('canva'); setError('');
-    try {
-      const r = await api.get(`/websites/${websiteId}/canva/oauth/start`);
-      if (r.data?.url) window.location.href = r.data.url;
-    } catch (e) {
-      setError(e.response?.data?.error || 'Could not start Canva OAuth.');
-    } finally {
-      setBusy('');
-    }
-  }
+  useEffect(() => {
+    api.get(`/websites/${websiteId}/canva/status`)
+      .then(r => {
+        setCanvaStatus(r.data || {});
+        if (r.data?.brandTemplateId) setBrandTemplateId(r.data.brandTemplateId);
+      })
+      .catch(() => {});
+  }, [websiteId]);
 
   async function handleGenerate(e) {
     e.preventDefault();
@@ -50,7 +117,7 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
         topic: topic.trim(),
         category,
         focusKeyword: focusKeyword.trim() || undefined,
-        generateCanvaImage,
+        generateCanvaImage: generateCanvaImage && canvaAccount !== 'none',
         brandTemplateId: brandTemplateId.trim() || undefined,
         designId: designId.trim() || undefined
       });
@@ -91,33 +158,12 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h2>Canva Connect (WebP Featured Image)</h2>
-            <p>Connect your Canva account to autofill a Brand Template, export, and automatically convert to .webp.</p>
-          </div>
-          <div className="panel-actions">
-            <span className={`status ${canvaStatus.connected ? 'connected' : 'pending'}`}>
-              {canvaStatus.connected ? 'Canva Connected' : 'Not Connected'}
-            </span>
-            {!readOnly && (
-              <button type="button" className="btn btn-dark" onClick={connectCanva} disabled={busy === 'canva'}>
-                {busy === 'canva' ? 'Connecting…' : (canvaStatus.connected ? 'Reconnect Canva' : 'Connect Canva')}
-              </button>
-            )}
-          </div>
-        </div>
-        {!canvaStatus.configuredOnServer && (
-          <p style={{ color: '#64748b', margin: 0 }}>
-            Add <code>CANVA_CLIENT_ID</code> and <code>CANVA_CLIENT_SECRET</code> on <code>solver-api</code> to enable live Canva OAuth.
-          </p>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-heading">
-          <div>
             <h2>AI New Blog Writer</h2>
             <p>Generate a complete SEO blog following this website&apos;s AI Rules + Canva WebP featured image.</p>
           </div>
+          {!canvaStatus.connected && (
+            <Link className="btn btn-outline" to="/app/canva">Connect Canva →</Link>
+          )}
         </div>
 
         <form onSubmit={handleGenerate} className="stack">
@@ -148,6 +194,17 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
                 onChange={e => setFocusKeyword(e.target.value)}
                 placeholder="e.g. IGNOU MBA Distance Education"
               />
+            </label>
+            <label>
+              Canva Account
+              <select disabled={readOnly} value={canvaAccount} onChange={e => setCanvaAccount(e.target.value)}>
+                {canvaStatus.connected ? (
+                  <option value="default">Connected Canva Account</option>
+                ) : (
+                  <option value="default">Not connected (connect in Canva tab)</option>
+                )}
+                <option value="none">No Canva Image</option>
+              </select>
             </label>
             <label>
               Canva Brand Template ID
