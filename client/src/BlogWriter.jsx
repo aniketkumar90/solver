@@ -89,6 +89,7 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
   const [topic, setTopic] = useState('');
   const [category, setCategory] = useState('University');
   const [focusKeyword, setFocusKeyword] = useState('');
+  const [afterGenerate, setAfterGenerate] = useState('preview');
   const [generateCanvaImage, setGenerateCanvaImage] = useState(true);
   const [brandTemplateId, setBrandTemplateId] = useState('');
   const [designId, setDesignId] = useState('');
@@ -124,7 +125,17 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
       setDraft(r.data.draft);
       setFeaturedImageWebp(r.data.featuredImageWebp || '');
       if (r.data.canvaWarning) setWarning(r.data.canvaWarning);
-      setNotice('New blog generated! Review below and Save as Draft or Publish Live.');
+      if (afterGenerate === 'draft' || afterGenerate === 'publish') {
+        const publishLive = afterGenerate === 'publish';
+        const pubRes = await api.post(`/websites/${websiteId}/blog-writer/publish`, {
+          ...r.data.draft,
+          featuredImage: r.data.featuredImageWebp || undefined,
+          publish: publishLive
+        });
+        setNotice(`Blog generated & ${pubRes.data.status === 'Published' ? 'published live' : 'saved as Draft'} on your website (ID: ${pubRes.data.remoteId || 'created'}).`);
+      } else {
+        setNotice('New blog generated! Review below and Save as Draft or Publish Live.');
+      }
     } catch (e) {
       setError(e.response?.data?.error || 'Failed to generate blog.');
     } finally {
@@ -223,6 +234,14 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
                 onChange={e => setDesignId(e.target.value)}
                 placeholder="Optional if Template ID is set"
               />
+            </label>
+            <label>
+              After Generate
+              <select disabled={readOnly} value={afterGenerate} onChange={e => setAfterGenerate(e.target.value)}>
+                <option value="preview">Preview First (Manual)</option>
+                <option value="draft">Auto Save as Draft</option>
+                <option value="publish">Auto Publish Live</option>
+              </select>
             </label>
             <label style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
               <input
