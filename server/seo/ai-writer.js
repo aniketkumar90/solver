@@ -619,6 +619,7 @@ export async function generateAiPostOptimization({
             .replace(/<\/?a\b[^>]*>/gi, '')
             .replace(/<[^>]+>/g, ' ')
             .replace(/\s+/g, ' ')
+            .replace(/\s+([?.!,])/g, '$1')
             .trim();
           const introWords = rawIntroText.split(/\s+/).filter(Boolean);
           let cappedIntroText = rawIntroText;
@@ -627,7 +628,10 @@ export async function generateAiPostOptimization({
             const lastStop = Math.max(sliced.lastIndexOf('.'), sliced.lastIndexOf('!*'), sliced.lastIndexOf('*'));
             cappedIntroText = lastStop > 200 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.replace(/[,\s]+$/, '')}.`;
           }
-          const cleanIntro = ensureJustifiedParagraphs(`<p style="text-align: justify;">${cappedIntroText}</p>`);
+          const boldedIntroText = isEducationSite
+            ? cappedIntroText.replace(/\b(admissions?(?:\s+are\s+open|\s+open)?)\b/gi, '<strong>$1</strong>')
+            : cappedIntroText;
+          const cleanIntro = ensureJustifiedParagraphs(`<p style="text-align: justify;">${boldedIntroText}</p>`);
           if (firstHeadingIdx > 0) {
             mergedContent = `${cleanIntro}\n${rawHtml.slice(firstHeadingIdx)}`;
           } else {
