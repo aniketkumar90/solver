@@ -79,7 +79,7 @@ export function CanvaPage() {
             Canva Account
             <input
               readOnly
-              value={status.connected ? `Connected${status.connectedAt ? ` (${new Date(status.connectedAt).toLocaleDateString()})` : ''}` : 'Not connected'}
+              value={status.connected ? `${status.accountName ? `${status.accountName} · ` : ''}Connected${status.connectedAt ? ` (${new Date(status.connectedAt).toLocaleDateString()})` : ''}` : 'Not connected'}
               style={{
                 padding: '9px 11px',
                 borderRadius: '9px',

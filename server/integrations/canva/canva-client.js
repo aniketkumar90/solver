@@ -17,7 +17,7 @@ export function buildCanvaAuthorizeUrl({ clientId, redirectUri, state, codeChall
     response_type: 'code',
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: 'design:content:read design:content:write design:meta:read brandtemplate:meta:read brandtemplate:content:read',
+    scope: 'design:content:read design:content:write design:meta:read brandtemplate:meta:read brandtemplate:content:read profile:read',
     state,
     code_challenge: codeChallenge,
     code_challenge_method: 'S256'
@@ -167,4 +167,17 @@ export async function generateCanvaFeaturedWebp({
     designId: targetDesignId,
     ...webp
   };
+}
+
+export async function getCanvaUserProfile({ accessToken, httpClient = new SafeApiHttpClient({ timeoutMs: 10000 }) }) {
+  const res = await httpClient.request({
+    baseUrl: 'https://api.canva.com',
+    path: '/rest/v1/users/me/profile',
+    allowedPathPrefixes: ['/rest/v1/users/me/profile'],
+    method: 'GET',
+    headers: {
+      authorization: `Bearer ${accessToken}`
+    }
+  });
+  return res.data?.profile || res.data || null;
 }

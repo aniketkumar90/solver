@@ -18,6 +18,7 @@ import { generateNewBlogPost } from '../seo/ai-writer.js';
 import {
   buildCanvaAuthorizeUrl,
   buildCanvaPkcePair,
+  getCanvaUserProfile,
   exchangeCanvaCode,
   generateCanvaFeaturedWebp,
   isCanvaConfigured
@@ -79,6 +80,7 @@ router.get('/websites/:websiteId/canva/status', authenticate, async (req, res, n
     res.json({
       configuredOnServer: isCanvaConfigured(),
       connected: Boolean(cred),
+      accountName: canvaCfg.accountName || '',
       brandTemplateId: canvaCfg.brandTemplateId || '',
       connectedAt: canvaCfg.connectedAt || null
     });
@@ -151,10 +153,15 @@ router.get('/canva/oauth/callback', async (req, res, next) => {
       actor: oauth.userId
     });
 
+    const profile = await getCanvaUserProfile({ accessToken: tokenData.access_token }).catch(() => null);
     const existing = await WebsiteSetting.findOne({ owner: oauth.owner, websiteId: oauth.websiteId }).lean();
     const nextConfig = {
       ...(existing?.configuration || { seo: {}, connector: { status: 'setup_required' }, automation: { enabled: false } }),
-      canva: { ...(existing?.configuration?.canva || {}), connectedAt: new Date().toISOString() }
+      canva: {
+        ...(existing?.configuration?.canva || {}),
+        accountName: profile?.display_name || existing?.configuration?.canva?.accountName || '',
+        connectedAt: new Date().toISOString()
+      }
     };
     await WebsiteSetting.findOneAndUpdate(
       { owner: oauth.owner, websiteId: oauth.websiteId },
