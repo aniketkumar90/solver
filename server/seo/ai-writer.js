@@ -642,9 +642,9 @@ export async function generateAiPostOptimization({
                 : `${cleanIntro}\n${latestBlock}\n${rawHtml}`;
             }
           }
-          // Deduplicate if both "FAQ's:" and "Frequently Asked Questions" headings already exist
+          // Deduplicate if both "FAQ's:" and "Frequently Asked Questions" headings already exist (in h2/h3/h4 or p)
           let faqHeadingSeen = false;
-          mergedContent = mergedContent.replace(/<(h[23])[^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s:?)\s*(?:<\/[^>]+>|\s)*<\/\1>/gi, (m) => {
+          mergedContent = mergedContent.replace(/<(h[234]|p)[^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s)\s*:?\s*(?:<\/[^>]+>|\s)*<\/\1>/gi, (m) => {
             if (!faqHeadingSeen) {
               faqHeadingSeen = true;
               return m;
