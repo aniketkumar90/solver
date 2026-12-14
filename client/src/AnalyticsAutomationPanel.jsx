@@ -136,16 +136,36 @@ export default function AnalyticsAutomationPanel({websiteId,readOnly=false}){
         </div>
       )}
       {notifications.length>0&&(
-        <div className="table-scroll">
-          <h3>Monitoring Notifications</h3>
-          <ul>
-            {notifications.map(n=>(
-              <li key={n._id}>
-                <span>{n.read?'[Read] ':'[Unread] '}{n.message}</span>
-                {!n.read&&<button className="btn btn-small btn-outline" onClick={()=>markRead(n._id)}>Acknowledge</button>}
-              </li>
-            ))}
-          </ul>
+        <div className="table-scroll" style={{marginTop:'18px'}}>
+          <h3 style={{margin:'0 0 10px'}}>Monitoring Notifications</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Message</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notifications.map(n=>(
+                <tr key={n._id}>
+                  <td>
+                    <span className={`status ${n.read?'connected':'pending'}`}>
+                      {n.read?'Read':'Unread'}
+                    </span>
+                  </td>
+                  <td>{n.message}</td>
+                  <td>
+                    {!n.read&&(
+                      <button className="btn btn-small btn-outline" onClick={()=>markRead(n._id)}>
+                        Acknowledge
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>
