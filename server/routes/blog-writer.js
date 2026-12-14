@@ -125,11 +125,13 @@ router.get('/canva/oauth/callback', async (req, res, next) => {
   try {
     const code = String(req.query.code || '');
     const state = String(req.query.state || '');
+    const oauthError = String(req.query.error || '');
     const clientOrigin = String(process.env.CLIENT_ORIGIN || 'https://solver-client-iota.vercel.app').split(',')[0].trim();
-    if (!code || !state) return res.redirect(`${clientOrigin}/app/websites?canva=error`);
+    if (oauthError) return res.redirect(`${clientOrigin}/app/canva?canva=error&reason=${encodeURIComponent(oauthError)}`);
+    if (!code || !state) return res.redirect(`${clientOrigin}/app/canva?canva=error`);
 
     const oauth = await OAuthState.findOne({ state, provider: 'canva', consumedAt: { $exists: false }, expiresAt: { $gt: new Date() } }).select('+codeVerifier').lean();
-    if (!oauth) return res.redirect(`${clientOrigin}/app/websites?canva=expired`);
+    if (!oauth) return res.redirect(`${clientOrigin}/app/canva?canva=expired`);
     await OAuthState.updateOne({ _id: oauth._id }, { $set: { consumedAt: new Date() } });
 
     const tokenData = await exchangeCanvaCode({
@@ -159,7 +161,7 @@ router.get('/canva/oauth/callback', async (req, res, next) => {
       { $set: { owner: oauth.owner, websiteId: oauth.websiteId, configuration: nextConfig } },
       { upsert: true }
     );
-    res.redirect(`${clientOrigin}/app/websites/${oauth.websiteId}?tab=writer&canva=connected`);
+    res.redirect(`${clientOrigin}/app/canva?canva=connected`);
   } catch (error) {
     next(error);
   }
