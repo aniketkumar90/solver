@@ -290,7 +290,7 @@ function deterministicOptimizePost(item, gscQueries = []) {
 
   let metaDescription = clean(item.metaDescription || item.excerpt || '');
   if (metaDescription.length < 80) {
-    metaDescription = `${title} — Complete ${currentYear} guide covering eligibility, fees, admission dates, courses, and official application steps.`;
+    metaDescription = `${title} — UGC-DEB approved ${currentYear} admission guide with fees, eligibility & last date. Apply before deadline!`;
   }
   if (metaDescription.length > 165) {
     metaDescription = `${metaDescription.slice(0, 162).replace(/\s+\S*$/, '').trim()}...`;
@@ -504,7 +504,7 @@ export async function generateAiPostOptimization({
             ? `3. SHORT, SIMPLE & VARIED LATEST UPDATES (latestUpdateText): Return ONLY 2 short, plain sentences (max 34 words total, NO HTML tags). Include the University/Course name AND the actual program types/courses it offers from the article (e.g., UG, PG, Diploma, Certificate, PhD — only what that university/course provides), plus the deadline. Vary phrasing naturally — e.g. "Mangalore University has started admission for UG, PG, Diploma, and Certificate courses for the ${currentYear}-${String(Number(currentYear.slice(-2)) + 1)} session. Applicants can submit forms before ${futureLabel}*."`
             : `3. SHORT KEY UPDATE (latestUpdateText): Return ONLY 1-2 short, plain sentences (max 28 words total, NO HTML tags) highlighting what is updated for ${currentYear}.`),
         `4. CONSISTENT REAL DATES FIRST, FALLBACK +15 DAYS: ${officialDates.length ? `Official site upcoming dates: ${officialDates.join(', ')} — use the real official date if valid.` : `If a valid upcoming date (>= ${todayLabel}) exists, keep it.`} Only if a date is past (< ${todayLabel}) or missing, move it forward ~15 days (${futureLabel}).`,
-        `5. META DESCRIPTION: 125-160 chars including focusKeyword.`,
+        `5. HIGH-CTR META TITLE & META DESCRIPTION: Make metaTitle (<= 65 chars) click-worthy with ${currentYear} + Fees/Last Date hook. Make metaDescription (125-160 chars) include focusKeyword${isEducationSite ? ', fee range from the article (if available), UGC-DEB/NAAC approval (if applicable), and admission deadline' : ' and a clear reader benefit'}.`,
         effRules.faqEnrichment === false
           ? `6. FAQs: Return newFaqItems as [].`
           : `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending reader questions not already covered in the article. Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
