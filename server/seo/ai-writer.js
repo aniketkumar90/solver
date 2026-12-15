@@ -682,22 +682,38 @@ export async function generateAiPostOptimization({
               }
             }
           }
+function normalizeHeadingTitle(rawTitle, maxLen = 115) {
+  let out = String(rawTitle || '').replace(/&#038;/g, '&').replace(/\s+/g, ' ').trim();
+  out = out.replace(/[,&:\-|/.;!?\s]+$/, '').trim();
+  const colonIdx = out.indexOf(':');
+  if (colonIdx !== -1) {
+    const prefix = out.slice(0, colonIdx).trim();
+    let suffix = out.slice(colonIdx + 1).replace(/[,&:\-|/.;!?\s]+$/, '').trim();
+    const suffixWords = suffix.split(/\s+/).filter(Boolean);
+    if (suffixWords.length < 2) {
+      const additions = /course/i.test(suffix) ? ['Fees', 'Eligibility'] : ['Courses', 'Fees'];
+      suffix = suffix ? `${suffix}, ${additions.join(', ')}` : additions.join(', ');
+    }
+    out = `${prefix}: ${suffix}`;
+  }
+  if (out.length > maxLen) {
+    out = out.slice(0, maxLen - 3).replace(/\s+\S*$/, '').replace(/[,&:\-|/.;!?\s]+$/, '').trim();
+  }
+  return out.replace(/[,&:\-|/.;!?\s]+$/, '').trim();
+}
+
           const origTitle = String(item.title || '').replace(/&#038;/g, '&').trim();
           const aiTitle = String(parsed.title || origTitle).replace(/&#038;/g, '&').trim();
-          let finalTitle = origTitle.length >= 40 && origTitle.length <= 115
-            ? refreshOutdatedContentDates(origTitle, now)
-            : refreshOutdatedContentDates(aiTitle, now);
-          if (finalTitle.length > 115) {
-            finalTitle = finalTitle.slice(0, 112).replace(/\s+\S*$/, '').replace(/[,&:\-|/\s]+$/, '').trim();
-          } else {
-            finalTitle = finalTitle.replace(/[,&:\-|/\s]+$/, '').trim();
-          }
-          let finalMetaTitle = refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now);
-          if (finalMetaTitle.length > 75) {
-            finalMetaTitle = finalMetaTitle.slice(0, 72).replace(/\s+\S*$/, '').replace(/[,&:\-|/\s]+$/, '').trim();
-          } else {
-            finalMetaTitle = finalMetaTitle.replace(/[,&:\-|/\s]+$/, '').trim();
-          }
+          let finalTitle = normalizeHeadingTitle(
+            origTitle.length >= 40 && origTitle.length <= 115
+              ? refreshOutdatedContentDates(origTitle, now)
+              : refreshOutdatedContentDates(aiTitle, now),
+            115
+          );
+          let finalMetaTitle = normalizeHeadingTitle(
+            refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now),
+            75
+          );
           let finalMetaDesc = refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now);
           if (finalMetaDesc.length < 80) {
             finalMetaDesc = `${finalTitle} — Complete ${currentYear} admission guide covering eligibility, fees, courses, and important dates.`;
