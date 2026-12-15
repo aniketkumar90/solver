@@ -205,7 +205,7 @@ export function learnWebsiteAiRulesFromPosts(posts = [], siteBaseUrl = '') {
 }
 
 function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', categoryType = 'University', customHeading = '') {
-  const base = String(siteBaseUrl || '').replace(/\/+$/, '');
+  const base = String(siteBaseUrl || '').replace(/\/+(?:api|wp-json|graphql)\/?$/i, '').replace(/\/+$/, '');
   if (!base || !Array.isArray(internalLinks) || !internalLinks.length) return html;
   let out = String(html || '');
   const existingHrefs = new Set(
