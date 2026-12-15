@@ -751,14 +751,16 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
             metaTitle: finalMetaTitle,
             metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: enforceLinkModeHtml(
-              ensureJustifiedParagraphs(
-                (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
-                  ? injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type, effRules.fallbackLinksHeading)
-                  : refreshOutdatedContentDates(mergedContent, now)
-              ),
-              effRules.linkMode,
-              siteBaseUrl
+            content: ensureJustifiedParagraphs(
+              (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
+                ? injectInternalLinks(
+                    enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl),
+                    internalLinks,
+                    siteBaseUrl,
+                    bp.type,
+                    effRules.fallbackLinksHeading
+                  )
+                : enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl)
             ),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
