@@ -757,6 +757,17 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
               </div>
             );
           })()}
+          {!readOnly&&selected&&(
+            <div className="panel-actions" style={{ marginBottom: '12px' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500 }}>
+                Mode
+                <select value={action} onChange={e=>setAction(e.target.value)}>
+                  <option value="update_draft">Draft</option>
+                  <option value="publish">Publish</option>
+                </select>
+              </label>
+            </div>
+          )}
           <h3>Proposals</h3>
           {!readOnly&&editingProposalId&&(
             <form onSubmit={saveProposalEdit} className="panel">
