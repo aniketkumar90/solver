@@ -385,7 +385,7 @@ router.post('/websites/:websiteId/auto-publish/plan/reset', authenticate, writeR
 const aiRulesSchema = z.object({
   mode: z.enum(['auto', 'education', 'custom']).default('auto'),
   niche: z.string().trim().max(160).default(''),
-  tone: z.enum(['human_counselor', 'professional', 'friendly', 'editorial']).default('human_counselor'),
+  tone: z.string().trim().max(120).default('human_counselor'),
   introMaxWords: z.coerce.number().int().min(55).max(200).default(95),
   noLinksInIntro: z.boolean().default(true),
   internalLinksInBodyOnly: z.boolean().default(true),

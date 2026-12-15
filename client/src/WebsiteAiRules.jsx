@@ -150,12 +150,26 @@ export default function WebsiteAiRules({ websiteId, readOnly = false }) {
 
               <label>
                 Writing Tone
-                <select disabled={readOnly} value={rules.tone} onChange={e => setRules({ ...rules, tone: e.target.value })}>
-                  <option value="human_counselor">Human Counselor (Simple &amp; Natural)</option>
+                <select
+                  disabled={readOnly}
+                  value={['human_counselor', 'professional', 'friendly', 'editorial'].includes(rules.tone) ? rules.tone : '__custom__'}
+                  onChange={e => setRules({ ...rules, tone: e.target.value === '__custom__' ? '' : e.target.value })}
+                >
+                  <option value="human_counselor">Human Expert (Simple &amp; Natural)</option>
                   <option value="professional">Professional &amp; Authoritative</option>
                   <option value="friendly">Friendly &amp; Helpful</option>
                   <option value="editorial">Concise Editorial</option>
+                  <option value="__custom__">Custom (Write your own)</option>
                 </select>
+                {!['human_counselor', 'professional', 'friendly', 'editorial'].includes(rules.tone) && (
+                  <input
+                    disabled={readOnly}
+                    value={rules.tone}
+                    onChange={e => setRules({ ...rules, tone: e.target.value })}
+                    placeholder="e.g. SaaS B2B Advisor, Tech Reviewer, Medical Expert"
+                    style={{ marginTop: '6px' }}
+                  />
+                )}
               </label>
 
               <label>
