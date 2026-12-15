@@ -691,7 +691,10 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
     let suffix = out.slice(colonIdx + 1).replace(/[,&:\-|/.;!?\s]+$/, '').trim();
     const suffixWords = suffix.split(/\s+/).filter(Boolean);
     if (suffixWords.length < 2) {
-      const additions = /course/i.test(suffix) ? ['Fees', 'Eligibility'] : ['Courses', 'Fees'];
+      const highSearchKeywords = ['Courses', 'Fees', 'Eligibility', 'Last Date'].filter(
+        k => !new RegExp(`\\b${k}\\b`, 'i').test(suffix)
+      );
+      const additions = highSearchKeywords.slice(0, 2);
       suffix = suffix ? `${suffix}, ${additions.join(', ')}` : additions.join(', ');
     }
     out = `${prefix}: ${suffix}`;
