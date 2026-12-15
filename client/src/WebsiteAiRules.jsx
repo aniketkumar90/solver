@@ -9,6 +9,7 @@ export default function WebsiteAiRules({ websiteId, readOnly = false }) {
     introMaxWords: 95,
     noLinksInIntro: true,
     internalLinksInBodyOnly: true,
+    linkMode: 'both',
     fallbackLinksHeading: '',
     latestUpdatesStyle: 'short_2_sentences',
     faqEnrichment: true,
@@ -51,6 +52,7 @@ export default function WebsiteAiRules({ websiteId, readOnly = false }) {
         introMaxWords: Math.max(55, Math.min(140, Number(rules.introMaxWords) || 95)),
         noLinksInIntro: Boolean(rules.noLinksInIntro),
         internalLinksInBodyOnly: Boolean(rules.internalLinksInBodyOnly),
+        linkMode: rules.linkMode || 'both',
         fallbackLinksHeading: String(rules.fallbackLinksHeading || '').trim(),
         latestUpdatesStyle: rules.latestUpdatesStyle,
         faqEnrichment: Boolean(rules.faqEnrichment),
@@ -166,6 +168,20 @@ export default function WebsiteAiRules({ websiteId, readOnly = false }) {
                   value={rules.introMaxWords}
                   onChange={e => setRules({ ...rules, introMaxWords: e.target.value })}
                 />
+              </label>
+
+              <label>
+                Linking Preference (Internal / External)
+                <select
+                  disabled={readOnly}
+                  value={rules.linkMode || 'both'}
+                  onChange={e => setRules({ ...rules, linkMode: e.target.value })}
+                >
+                  <option value="both">Both Internal &amp; External Links</option>
+                  <option value="internal_only">Internal Links Only</option>
+                  <option value="external_only">External Links Only</option>
+                  <option value="none">No Links</option>
+                </select>
               </label>
 
               <label>

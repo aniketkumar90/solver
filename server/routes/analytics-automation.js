@@ -389,6 +389,7 @@ const aiRulesSchema = z.object({
   introMaxWords: z.coerce.number().int().min(55).max(200).default(95),
   noLinksInIntro: z.boolean().default(true),
   internalLinksInBodyOnly: z.boolean().default(true),
+  linkMode: z.enum(['both', 'internal_only', 'external_only', 'none']).default('both'),
   fallbackLinksHeading: z.string().trim().max(120).default(''),
   latestUpdatesStyle: z.enum(['short_2_sentences', 'key_takeaways', 'none']).default('short_2_sentences'),
   faqEnrichment: z.boolean().default(true),

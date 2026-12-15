@@ -146,6 +146,7 @@ export const DEFAULT_AI_RULES = {
   introMaxWords: 95,
   noLinksInIntro: true,
   internalLinksInBodyOnly: true,
+  linkMode: 'both', // 'both' | 'internal_only' | 'external_only' | 'none'
   fallbackLinksHeading: '',
   latestUpdatesStyle: 'short_2_sentences', // 'short_2_sentences' | 'key_takeaways' | 'none'
   faqEnrichment: true,
