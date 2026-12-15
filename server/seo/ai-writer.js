@@ -215,7 +215,13 @@ function injectInternalLinks(html = '', internalLinks = [], siteBaseUrl = '', ca
   if (existingInternalCount >= 3) return out;
 
   const firstH = out.search(/<h[23][^>]*>/i);
-  const bodyStart = firstH > 0 ? firstH : 0;
+  let bodyStart = firstH > 0 ? firstH : 0;
+  const latestUpdateMatch = out.slice(bodyStart).match(/^<h[23][^>]*>(?:<[^>]+>|\s)*[^<]*Latest\s+Updates?[^<]*<\/h[23]>/i);
+  if (latestUpdateMatch) {
+    const afterLatest = bodyStart + latestUpdateMatch[0].length;
+    const nextH = out.slice(afterLatest).search(/<h[23][^>]*>/i);
+    if (nextH >= 0) bodyStart = afterLatest + nextH;
+  }
   const faqMatch = out.slice(bodyStart).search(/<(?:h[23]|p)[^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s)\b/i);
   const faqStart = faqMatch >= 0 ? bodyStart + faqMatch : -1;
 
