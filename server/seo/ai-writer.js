@@ -630,9 +630,20 @@ export async function generateAiPostOptimization({
             cappedIntroText = lastStop > 200 ? sliced.slice(0, lastStop + 1).trim() : `${sliced.replace(/[,\s]+$/, '')}.`;
           }
           let boldedIntroText = cappedIntroText;
+          if (isEducationSite) {
+            const leadPrefix = (String(parsed.focusKeyword || item.focusKeyword || '').trim() || String(item.title || '').split(':')[0].trim()).replace(/[:\s]+$/, '');
+            if (leadPrefix) {
+              const escapedPrefix = leadPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              if (new RegExp(`^${escapedPrefix}\\s*:`, 'i').test(boldedIntroText)) {
+                boldedIntroText = boldedIntroText.replace(new RegExp(`^(${escapedPrefix}\\s*:)`, 'i'), '<strong>$1</strong>');
+              } else {
+                boldedIntroText = `<strong>${leadPrefix}:</strong> ${boldedIntroText}`;
+              }
+            }
+          }
           const fkEsc = String(parsed.focusKeyword || item.focusKeyword || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           if (fkEsc.length >= 3) {
-            boldedIntroText = boldedIntroText.replace(new RegExp(`\\b(${fkEsc})\\b`, 'i'), '<strong>$1</strong>');
+            boldedIntroText = boldedIntroText.replace(new RegExp(`(?<!<strong>)\\b(${fkEsc})\\b(?![^<]*<\\/strong>)`, 'i'), '<strong>$1</strong>');
           }
           if (isEducationSite) {
             boldedIntroText = boldedIntroText.replace(/(?<!<strong>)\b(admissions?(?:\s+are\s+open|\s+open)?)\b(?![^<]*<\/strong>)/gi, '<strong>$1</strong>');
