@@ -727,7 +727,11 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
             metaTitle: finalMetaTitle,
             metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type, effRules.fallbackLinksHeading)),
+            content: ensureJustifiedParagraphs(
+              (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
+                ? injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type, effRules.fallbackLinksHeading)
+                : refreshOutdatedContentDates(mergedContent, now)
+            ),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
           usedAi = true;
@@ -746,7 +750,9 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
 
   if (!optimized) {
     optimized = deterministicOptimizePost(item, gscQueries);
+    if (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none') {
     optimized.content = injectInternalLinks(optimized.content, internalLinks, siteBaseUrl);
+  }
   }
 
   const proposedFields = {
@@ -834,7 +840,9 @@ export async function generateNewBlogPost({
   if (!parsed) throw new Error('AI failed to generate a complete blog post. Please try again.');
 
   const content = ensureJustifiedParagraphs(
-    injectInternalLinks(String(parsed.contentHtml), internalLinks, siteBaseUrl, category, effRules.fallbackLinksHeading)
+    (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
+      ? injectInternalLinks(String(parsed.contentHtml), internalLinks, siteBaseUrl, category, effRules.fallbackLinksHeading)
+      : String(parsed.contentHtml)
   );
   return {
     title: String(parsed.title).replace(/[,&:\-|/\s]+$/, '').trim(),
