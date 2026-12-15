@@ -713,10 +713,7 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
               : refreshOutdatedContentDates(aiTitle, now),
             115
           );
-          let finalMetaTitle = normalizeHeadingTitle(
-            refreshOutdatedContentDates(String(parsed.metaTitle || finalTitle).replace(/&#038;/g, '&').trim(), now),
-            75
-          );
+          let finalMetaTitle = normalizeHeadingTitle(finalTitle, 65);
           let finalMetaDesc = refreshOutdatedContentDates(String(parsed.metaDescription || '').trim(), now);
           if (finalMetaDesc.length < 80) {
             finalMetaDesc = `${finalTitle} — Complete ${currentYear} admission guide covering eligibility, fees, courses, and important dates.`;
