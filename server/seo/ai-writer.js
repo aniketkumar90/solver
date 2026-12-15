@@ -493,7 +493,7 @@ export async function generateAiPostOptimization({
       const introMinWords = Math.max(45, introWordCap - 20);
       const toneLabel = effRules.tone === 'professional'
         ? 'clear, authoritative editorial'
-        : (effRules.tone === 'friendly' ? 'warm, approachable, helpful' : (effRules.tone === 'editorial' ? 'concise, journalistic' : 'natural human Indian education counselor'));
+        : (effRules.tone === 'friendly' ? 'warm, approachable, helpful' : (effRules.tone === 'editorial' ? 'concise, journalistic' : (effRules.mode === 'custom' ? 'natural, helpful human domain expert' : 'natural human Indian education counselor')));
 
       const prompt = [
         `You are an expert human SEO editor${siteBaseUrl ? ` for ${siteBaseUrl}` : ''}. Optimize this ${isEducationSite ? bp.type : (effRules.niche || 'website')} blog post for ${currentYear} freshness (Today is ${todayLabel}) WITHOUT deleting or shortening existing sections/tables/headings.`,
