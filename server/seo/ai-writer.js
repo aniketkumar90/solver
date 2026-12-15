@@ -683,6 +683,30 @@ export async function generateAiPostOptimization({
               }
             }
           }
+function enforceLinkModeHtml(html = '', linkMode = 'both', siteBaseUrl = '') {
+  if (!html || linkMode === 'both') return html;
+  let siteHost = '';
+  try {
+    if (siteBaseUrl) siteHost = new URL(siteBaseUrl).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch { /* ignore */ }
+  return String(html).replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (full, attrs, inner) => {
+    if (linkMode === 'none') return inner;
+    const hrefMatch = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/i);
+    const href = hrefMatch ? hrefMatch[1].trim() : '';
+    if (!href) return inner;
+    let isInternal = href.startsWith('/') || href.startsWith('#');
+    if (!isInternal && /^https?:\/\//i.test(href) && siteHost) {
+      try {
+        const h = new URL(href).hostname.replace(/^www\./i, '').toLowerCase();
+        isInternal = h === siteHost || h.endsWith(`.${siteHost}`);
+      } catch { /* ignore */ }
+    }
+    if (linkMode === 'internal_only' && !isInternal) return inner;
+    if (linkMode === 'external_only' && isInternal) return inner;
+    return full;
+  });
+}
+
 function normalizeHeadingTitle(rawTitle, maxLen = 115) {
   let out = String(rawTitle || '').replace(/&#038;/g, '&').replace(/\s+/g, ' ').trim();
   out = out.replace(/[,&:\-|/.;!?\s]+$/, '').trim();
@@ -727,10 +751,14 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
             metaTitle: finalMetaTitle,
             metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(
-              (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
-                ? injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type, effRules.fallbackLinksHeading)
-                : refreshOutdatedContentDates(mergedContent, now)
+            content: enforceLinkModeHtml(
+              ensureJustifiedParagraphs(
+                (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
+                  ? injectInternalLinks(refreshOutdatedContentDates(mergedContent, now), internalLinks, siteBaseUrl, bp.type, effRules.fallbackLinksHeading)
+                  : refreshOutdatedContentDates(mergedContent, now)
+              ),
+              effRules.linkMode,
+              siteBaseUrl
             ),
             summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
           };
