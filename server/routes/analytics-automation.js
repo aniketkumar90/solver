@@ -386,14 +386,14 @@ const aiRulesSchema = z.object({
   mode: z.enum(['auto', 'education', 'custom']).default('auto'),
   niche: z.string().trim().max(160).default(''),
   tone: z.enum(['human_counselor', 'professional', 'friendly', 'editorial']).default('human_counselor'),
-  introMaxWords: z.number().int().min(55).max(140).default(95),
+  introMaxWords: z.coerce.number().int().min(55).max(200).default(95),
   noLinksInIntro: z.boolean().default(true),
   internalLinksInBodyOnly: z.boolean().default(true),
   fallbackLinksHeading: z.string().trim().max(120).default(''),
   latestUpdatesStyle: z.enum(['short_2_sentences', 'key_takeaways', 'none']).default('short_2_sentences'),
   faqEnrichment: z.boolean().default(true),
-  customInstructions: z.string().trim().max(1000).default('')
-}).strict();
+  customInstructions: z.string().trim().max(3000).default('')
+});
 
 router.get('/websites/:websiteId/ai-rules', authenticate, async (req, res, next) => {
   try {
