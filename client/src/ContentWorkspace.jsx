@@ -757,25 +757,6 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
               </div>
             );
           })()}
-          {!readOnly&&selected&&(
-            <form onSubmit={createProposal}>
-              <h3>Create change proposal</h3>
-              <label>Action
-                <select value={action} onChange={e=>setAction(e.target.value)}>
-                  <option value="create_draft">Create draft</option>
-                  <option value="update_draft">Update draft</option>
-                  <option value="update_seo_meta">Update SEO metadata</option>
-                  <option value="publish">Publish (explicit approval)</option>
-                  <option value="unpublish">Unpublish (explicit approval)</option>
-                  <option value="delete">Delete / Trash (explicit approval)</option>
-                </select>
-              </label>
-              {action!=='create_draft'&&<label>Remote content ID<input required value={remoteId} onChange={e=>setRemoteId(e.target.value)}/></label>}
-              <label>Proposed title<input value={title} onChange={e=>setTitle(e.target.value)}/></label>
-              <label>Proposed content<textarea rows="3" value={content} onChange={e=>setContent(e.target.value)}/></label>
-              <button className="btn btn-dark" disabled={busy}>{busy?'Creating…':'Create proposal preview'}</button>
-            </form>
-          )}
           <h3>Proposals</h3>
           {!readOnly&&editingProposalId&&(
             <form onSubmit={saveProposalEdit} className="panel">

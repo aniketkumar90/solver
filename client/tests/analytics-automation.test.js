@@ -10,7 +10,7 @@ test('AnalyticsAutomationPanel and ContentWorkspace enforce setup-required hones
   assert.match(analyticsSource, /Monitoring Notifications/);
 
   const contentSource = fs.readFileSync(new URL('../src/ContentWorkspace.jsx', import.meta.url), 'utf8');
-  assert.match(contentSource, /Create proposal preview/);
+  assert.match(contentSource, /Proposals/);
   assert.match(contentSource, /Approve/);
   assert.match(contentSource, /Apply/);
   assert.match(contentSource, /Rollback/);
