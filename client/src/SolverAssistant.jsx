@@ -11,6 +11,7 @@ const QUICK_PROMPTS = [
   '11:00 AM par auto publish lagao'
 ];
 
+
 export default function SolverAssistant({ user }) {
   const [open, setOpen] = useState(false);
   const [selectedWebsiteId, setSelectedWebsiteId] = useState('');
