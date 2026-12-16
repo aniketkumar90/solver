@@ -136,6 +136,18 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
     const y = Number(yStr);
     return y >= 2020 && y < currentYear ? String(currentYear) : full;
   });
+  // 3. Ensure FAQ section is always at the very bottom (never followed by a body heading)
+  const faqHeadingRe = /<h[23][^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s)\b[\s\S]*?<\/h[23]>/i;
+  const faqMatch = out.match(faqHeadingRe);
+  if (faqMatch && faqMatch.index >= 0) {
+    const afterFaq = out.slice(faqMatch.index + faqMatch[0].length);
+    const nextNonFaqH = afterFaq.search(/<h[23][^>]*>(?![^<]*(?:Frequently Asked Questions|FAQ['’]?s))/i);
+    if (nextNonFaqH >= 0) {
+      const faqBlock = out.slice(faqMatch.index, faqMatch.index + faqMatch[0].length + nextNonFaqH).trim();
+      const rest = `${out.slice(0, faqMatch.index)}${afterFaq.slice(nextNonFaqH)}`.trim();
+      out = `${rest}\n${faqBlock}`;
+    }
+  }
   return out;
 }
 
@@ -736,6 +748,18 @@ function enforceBodyAndFaqLimits(html = '') {
     const clean = /[.!?]$/.test(sliced) ? sliced : `${sliced}.`;
     return `${prefix}${clean}${endTag}`;
   });
+  // 3. Ensure FAQ section is always at the very bottom (never followed by a body heading)
+  const faqHeadingRe = /<h[23][^>]*>(?:<[^>]+>|\s)*(?:Frequently Asked Questions|FAQ['’]?s)\b[\s\S]*?<\/h[23]>/i;
+  const faqMatch = out.match(faqHeadingRe);
+  if (faqMatch && faqMatch.index >= 0) {
+    const afterFaq = out.slice(faqMatch.index + faqMatch[0].length);
+    const nextNonFaqH = afterFaq.search(/<h[23][^>]*>(?![^<]*(?:Frequently Asked Questions|FAQ['’]?s))/i);
+    if (nextNonFaqH >= 0) {
+      const faqBlock = out.slice(faqMatch.index, faqMatch.index + faqMatch[0].length + nextNonFaqH).trim();
+      const rest = `${out.slice(0, faqMatch.index)}${afterFaq.slice(nextNonFaqH)}`.trim();
+      out = `${rest}\n${faqBlock}`;
+    }
+  }
   return out;
 }
 
