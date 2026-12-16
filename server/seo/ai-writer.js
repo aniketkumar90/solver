@@ -700,6 +700,43 @@ export async function generateAiPostOptimization({
               }
             }
           }
+function enforceBodyAndFaqLimits(html = '') {
+  if (!html) return html;
+  let out = String(html);
+  // 1. Split long body paragraphs (> 75 words) at sentence boundaries so each paragraph stays <= 5 lines
+  out = out.replace(/<p([^>]*)>([\s\S]*?)<\/p>/gi, (full, attrs, inner) => {
+    if (/^\s*(?:<strong>)?\s*(?:Q:|A:)/i.test(inner)) return full;
+    const plain = inner.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = plain.split(/\s+/).filter(Boolean);
+    if (words.length <= 75) return full;
+    const sentences = inner.split(/(?<=[.!?])\s+(?=[A-Z0-9<])/);
+    if (sentences.length <= 1) return full;
+    const chunks = [];
+    let cur = '';
+    for (const s of sentences) {
+      const next = cur ? `${cur} ${s}` : s;
+      if (next.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length > 70 && cur) {
+        chunks.push(cur);
+        cur = s;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur) chunks.push(cur);
+    return chunks.map(c => `<p${attrs}>${c}</p>`).join('\n');
+  });
+  // 2. Cap FAQ answers (A: ...) to <= 32 words (~2 lines)
+  out = out.replace(/(<strong>\s*A:\s*<\/strong>|A:\s*)([\s\S]*?)(<\/p>|<br\s*\/?>)/gi, (full, prefix, ans, endTag) => {
+    const plain = ans.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = plain.split(/\s+/).filter(Boolean);
+    if (words.length <= 32) return full;
+    const sliced = words.slice(0, 30).join(' ').replace(/[,;:\s]+$/, '');
+    const clean = /[.!?]$/.test(sliced) ? sliced : `${sliced}.`;
+    return `${prefix}${clean}${endTag}`;
+  });
+  return out;
+}
+
 function enforceLinkModeHtml(html = '', linkMode = 'both', siteBaseUrl = '') {
   if (!html || linkMode === 'both') return html;
   let siteHost = '';
@@ -768,16 +805,18 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
             metaTitle: finalMetaTitle,
             metaDescription: finalMetaDesc,
             focusKeyword: String(parsed.focusKeyword || item.focusKeyword || '').trim(),
-            content: ensureJustifiedParagraphs(
-              (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
-                ? injectInternalLinks(
-                    enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl),
-                    internalLinks,
-                    siteBaseUrl,
-                    bp.type,
-                    effRules.fallbackLinksHeading
-                  )
-                : enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl)
+            content: enforceBodyAndFaqLimits(
+              ensureJustifiedParagraphs(
+                (effRules.linkMode !== 'external_only' && effRules.linkMode !== 'none')
+                  ? injectInternalLinks(
+                      enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl),
+                      internalLinks,
+                      siteBaseUrl,
+                      bp.type,
+                      effRules.fallbackLinksHeading
+                    )
+                  : enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl)
+              )
             ),
             summary: String(parsed.summary || 'Optimized intro, Latest Updates, dates & SEO meta with SOLVER AI while preserving full article').trim()
           };
