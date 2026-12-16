@@ -8,6 +8,7 @@ export const credentialIndexes = [
   ['websitecredentials', { owner: 1, websiteId: 1, environmentId: 1, status: 1 }, { name: 'credential_scope_status_1' }]
 ];
 
+
 function duplicates(rows, keyOf, idOf) {
   const groups = new Map();
   for (const row of rows) {
