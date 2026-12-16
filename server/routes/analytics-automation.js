@@ -147,7 +147,8 @@ router.get('/websites/:websiteId/analytics/overview', authenticate, async (req, 
       }
     });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -167,7 +168,8 @@ router.post('/websites/:websiteId/analytics/gsc/import', authenticate, writeRole
     });
     res.status(201).json({ imported: inserted.length });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -187,7 +189,8 @@ router.post('/websites/:websiteId/analytics/ga4/import', authenticate, writeRole
     });
     res.status(201).json({ imported: inserted.length });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -207,7 +210,8 @@ router.post('/websites/:websiteId/analytics/keywords/import', authenticate, writ
     });
     res.status(201).json({ imported: inserted.length });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -234,7 +238,8 @@ router.get('/websites/:websiteId/quotas', authenticate, async (req, res, next) =
       }
     });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -271,7 +276,8 @@ router.post('/websites/:websiteId/auto-publish/run', authenticate, writeRoles, a
     }
     res.json(result);
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -296,7 +302,8 @@ router.post('/websites/:websiteId/auto-publish/run-due', authenticate, writeRole
     }
     res.json({ executed: true, execution });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -328,7 +335,8 @@ router.get('/websites/:websiteId/auto-publish/plan', authenticate, async (req, r
     }
     res.json(plan);
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -378,7 +386,8 @@ router.post('/websites/:websiteId/auto-publish/plan/reset', authenticate, writeR
     }
     res.json({ ...plan, replacedRemoteId: remoteId || null, excludedCount: nextExcluded.length });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -410,7 +419,8 @@ router.get('/websites/:websiteId/ai-rules', authenticate, async (req, res, next)
     };
     res.json({ websiteId: website.websiteId, rules });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -444,7 +454,8 @@ router.put('/websites/:websiteId/ai-rules', authenticate, writeRoles, async (req
     });
     res.json({ ok: true, rules: nextRules });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -513,7 +524,8 @@ router.post('/websites/:websiteId/ai-rules/learn', authenticate, writeRoles, asy
     );
     res.json({ ok: true, rules: nextRules });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -524,7 +536,8 @@ router.get('/websites/:websiteId/automation-jobs', authenticate, async (req, res
     const items = await AutomationJob.find({ owner: website.owner, websiteId: website.websiteId }).sort({ createdAt: -1 }).lean();
     res.json({ items });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -566,7 +579,8 @@ router.post('/websites/:websiteId/automation-jobs', authenticate, writeRoles, as
     });
     res.status(201).json({ job });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -618,7 +632,8 @@ router.patch('/websites/:websiteId/automation-jobs/:jobId', authenticate, writeR
     if (!updated) return res.status(404).json({ error: 'Automation job not found.' });
     res.json({ job: updated });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -637,7 +652,8 @@ router.delete('/websites/:websiteId/automation-jobs/:jobId', authenticate, write
     });
     res.json({ deleted: true });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -654,7 +670,8 @@ router.post('/websites/:websiteId/automation-jobs/:jobId/retry', authenticate, w
     const result = await executeAutomationJob({ jobId: job._id, actor: req.user._id });
     res.json({ job: result?.job || job, execution: result });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -673,7 +690,8 @@ router.post('/websites/:websiteId/automation-jobs/:jobId/run', authenticate, wri
     }
     res.json({ job: result.job, execution: result });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -687,7 +705,8 @@ router.get('/websites/:websiteId/automation-executions', authenticate, async (re
       .lean();
     res.json({ items });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -721,7 +740,8 @@ router.get('/notifications', authenticate, async (req, res, next) => {
     const items = await Notification.find({ owner: req.user._id }).sort({ createdAt: -1 }).limit(30).lean();
     res.json({ items });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
@@ -735,7 +755,8 @@ router.patch('/notifications/:id/read', authenticate, async (req, res, next) => 
     if (!updated) return res.status(404).json({ error: 'Notification not found.' });
     res.json({ notification: updated });
   } catch (error) {
-    next(error);
+    if (error?.name === 'ZodError') return next(error);
+    return res.status(400).json({ error: error?.message || 'Auto-publish failed.' });
   }
 });
 
