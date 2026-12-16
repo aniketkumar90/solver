@@ -521,6 +521,7 @@ export async function generateAiPostOptimization({
           ? `6. FAQs: Return newFaqItems as [].`
           : `6. GOOGLE SEARCH & FAQ ENRICHMENT (newFaqItems): Using these real Google Search & GSC queries (${combinedQueries.join(', ') || 'none'}), return newFaqItems as an array of 1-2 objects [{"q":"...","a":"..."}] answering trending reader questions not already covered in the article. Ensure introHtml + latestUpdateText + newFaqItems together refresh at least 40-80 words.`,
         internalLinks.length ? `7. INTERNAL LINKING: Do NOT put links or mention unrelated topics inside introHtml or newFaqItems. Keep FAQs strictly focused on this post's topic.` : '',
+        isEducationSite ? `10. E-E-A-T & UGC-DEB AUTHORITY: Explicitly mention UGC-DEB recognition/entitlement verification where relevant, include specific structured details (eligibility, fee structure, documents, admission steps, tentative/official last date), and write with fact-checked editorial authority so the guide beats competing portals.` : '',
         `8. 100% PLAGIARISM-FREE ORIGINAL WRITING: Write all new/updated text in completely fresh, original human sentences from scratch. NEVER copy-paste sentences verbatim.`,
         effRules.customInstructions ? `9. WEBSITE-SPECIFIC CUSTOM RULES: ${String(effRules.customInstructions).slice(0, 800)}` : '',
         `Current Title: ${item.title || ''}`,
