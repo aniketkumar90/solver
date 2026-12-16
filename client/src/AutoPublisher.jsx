@@ -219,7 +219,7 @@ export default function AutoPublisher({ websiteId, readOnly = false }) {
         <div className="panel-heading">
           <div>
             <h2>Daily AI Auto-Publisher</h2>
-            <p>Set daily quotas once — SOLVER automatically selects outdated published posts &amp; drafts, fetches Google Search keywords &amp; FAQs, optimizes with Groq AI, updates today&apos;s date, and publishes live.</p>
+            <p>Set daily quotas once — SOLVER automatically selects outdated published posts &amp; drafts, fetches Google Search keywords &amp; FAQs, optimizes with SOLVER AI, updates today&apos;s date, and publishes live.</p>
           </div>
           {!readOnly && (
             <div className="panel-actions">

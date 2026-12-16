@@ -779,20 +779,20 @@ function normalizeHeadingTitle(rawTitle, maxLen = 115) {
                   )
                 : enforceLinkModeHtml(refreshOutdatedContentDates(mergedContent, now), effRules.linkMode, siteBaseUrl)
             ),
-            summary: String(parsed.summary || `Optimized intro, Latest Updates, dates & SEO meta with ${cfg.provider} while preserving full article`).trim()
+            summary: String(parsed.summary || 'Optimized intro, Latest Updates, dates & SEO meta with SOLVER AI while preserving full article').trim()
           };
           usedAi = true;
         } else {
-          aiWarning = `AI provider (${cfg.provider}) returned incomplete JSON (missing title/introHtml); used deterministic SEO optimizer instead.`;
+          aiWarning = 'SOLVER AI returned an incomplete response; used built-in SEO optimizer instead.';
         }
       } else {
-        aiWarning = `AI provider (${cfg.provider}) returned non-JSON response; used deterministic SEO optimizer instead.`;
+        aiWarning = 'SOLVER AI returned an invalid response; used built-in SEO optimizer instead.';
       }
-    } catch (err) {
-      aiWarning = `AI provider (${cfg.provider}) failed (${err.message}); used deterministic SEO optimizer instead.`;
+    } catch {
+      aiWarning = 'SOLVER AI is temporarily busy; used built-in SEO optimizer instead.';
     }
   } else {
-    aiWarning = 'GROQ_API_KEY / XAI_API_KEY is not configured yet on solver-api; used deterministic SEO & date optimizer.';
+    aiWarning = 'SOLVER AI engine is not configured yet; used built-in SEO & date optimizer.';
   }
 
   if (!optimized) {
@@ -841,7 +841,7 @@ export async function generateNewBlogPost({
   const slugBase = kw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
   if (!cfg.configured) {
-    throw new Error('GROQ_API_KEY is not configured on solver-api.');
+    throw new Error('SOLVER AI engine is not configured yet.');
   }
 
   const isEdu = effRules.mode === 'education' || (effRules.mode === 'auto' && /(?:university|college|distance|course|education|dleducationconnect)/i.test(`${siteBaseUrl} ${topic} ${category}`));
