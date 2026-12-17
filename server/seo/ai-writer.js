@@ -37,7 +37,6 @@ export function getAiWriterConfig(env = process.env) {
   return { configured: false, provider: 'none' };
 }
 
-
 export function auditRemotePost(item = {}) {
   const title = String(item.title || '').replace(/&#038;/g, '&').trim();
   const metaTitle = String(item.metaTitle || title).replace(/&#038;/g, '&').trim();
