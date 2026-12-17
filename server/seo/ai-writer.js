@@ -905,7 +905,6 @@ export async function generateNewBlogPost({
   const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
   const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
   const cfg = getAiWriterConfig(env);
-  const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
   const kw = String(focusKeyword || topic).trim();
   const slugBase = kw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
