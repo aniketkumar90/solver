@@ -269,9 +269,22 @@ router.post('/websites/:websiteId/auto-publish/run', authenticate, writeRoles, a
       const nextExec = gapMinutes >= 1 && result.processedCount > 0
         ? new Date(Date.now() + gapMinutes * 60 * 1000)
         : savedJob.nextExecution;
+      const failedIds = (result.items || []).filter(i => i.status === 'failed').map(i => String(i.remoteId));
+      let nextPlanned = Array.isArray(savedJob.config?.plannedRemoteIds) ? savedJob.config.plannedRemoteIds.map(String) : null;
+      if (nextPlanned && failedIds.length > 0) {
+        const failedSet = new Set(failedIds);
+        nextPlanned = [...nextPlanned.filter(id => !failedSet.has(id)), ...nextPlanned.filter(id => failedSet.has(id))];
+      }
       await AutomationJob.updateOne(
         { _id: savedJob._id },
-        { $set: { lastExecution: new Date(), lastResult: result, ...(nextExec ? { nextExecution: nextExec } : {}) } }
+        {
+          $set: {
+            lastExecution: new Date(),
+            lastResult: result,
+            ...(nextExec ? { nextExecution: nextExec } : {}),
+            ...(nextPlanned ? { 'config.plannedRemoteIds': nextPlanned } : {})
+          }
+        }
       );
     }
     res.json(result);
