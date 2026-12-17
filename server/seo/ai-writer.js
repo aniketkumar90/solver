@@ -716,7 +716,10 @@ export async function generateAiPostOptimization({
           }
 function enforceBodyAndFaqLimits(html = '') {
   if (!html) return html;
-  let out = String(html);
+  const raw = String(html);
+  const firstH = raw.search(/<h[23][^>]*>/i);
+  const introPart = firstH > 0 ? raw.slice(0, firstH) : '';
+  let out = firstH > 0 ? raw.slice(firstH) : raw;
   // 1. Split long body paragraphs (> 75 words) at sentence boundaries so each paragraph stays <= 5 lines
   out = out.replace(/<p([^>]*)>([\s\S]*?)<\/p>/gi, (full, attrs, inner) => {
     if (/^\s*(?:<strong>)?\s*(?:Q:|A:)/i.test(inner)) return full;
@@ -760,7 +763,7 @@ function enforceBodyAndFaqLimits(html = '') {
       out = `${rest}\n${faqBlock}`;
     }
   }
-  return out;
+  return introPart ? `${introPart}${out}` : out;
 }
 
 function enforceLinkModeHtml(html = '', linkMode = 'both', siteBaseUrl = '') {
