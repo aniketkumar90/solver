@@ -480,6 +480,7 @@ export async function generateAiPostOptimization({
   const normalizedItem = { ...item, content: rawHtml };
   const audit = auditRemotePost(normalizedItem);
   const cfg = getAiWriterConfig(env);
+  const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
   const currentYear = String(now.getUTCFullYear());
   const todayIso = now.toISOString();
   const [officialDates, googleQueries] = await Promise.all([
@@ -506,7 +507,6 @@ export async function generateAiPostOptimization({
       const sourceHrefMatch = (latestMatch?.[0] || rawHtml).match(/href=["'](https?:\/\/[^"']+)["']/i);
       const sourceHref = sourceHrefMatch ? sourceHrefMatch[1] : '';
 
-      const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
       const isEducationSite = effRules.mode === 'education' || (effRules.mode === 'auto' && /(?:university|college|distance|admission|course|education|dleducationconnect|b\.?sc|m\.?sc|mba|bba|bca|mca)/i.test(`${siteBaseUrl} ${item.title || ''} ${effRules.niche || ''}`));
       const introWordCap = Math.max(55, Math.min(140, Number(effRules.introMaxWords) || 95));
       const introMinWords = Math.max(45, introWordCap - 20);
@@ -906,6 +906,7 @@ export async function generateNewBlogPost({
   const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
   const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
   const cfg = getAiWriterConfig(env);
+  const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
   const kw = String(focusKeyword || topic).trim();
   const slugBase = kw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
