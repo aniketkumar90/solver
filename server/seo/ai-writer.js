@@ -107,7 +107,8 @@ const MONTH_LABELS = [
 
 export function refreshOutdatedContentDates(text = '', now = new Date()) {
   const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
-  const currentYear = now.getUTCFullYear();
+  const currentYear = now.getUTCMonth() === 11 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
+  const nextSession = `${currentYear}-${String(currentYear + 1).slice(-2)}`;
   const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
   const futureShort = `${String(future.getUTCDate()).padStart(2, '0')}/${String(future.getUTCMonth() + 1).padStart(2, '0')}/${future.getUTCFullYear()}`;
 
@@ -131,7 +132,8 @@ export function refreshOutdatedContentDates(text = '', now = new Date()) {
     }
     return full;
   });
-  // Replace remaining older years (2020 .. currentYear - 1) dynamically so 2026 -> 2027 in 2027
+  // Replace academic session ranges (e.g. 2026-27 -> 2027-28) and older years (2020 .. currentYear - 1)
+  out = out.replace(/\b20\d{2}\s*[-–]\s*\d{2,4}\b/g, nextSession);
   out = out.replace(/\b(20\d{2})\b/g, (full, yStr) => {
     const y = Number(yStr);
     return y >= 2020 && y < currentYear ? String(currentYear) : full;
