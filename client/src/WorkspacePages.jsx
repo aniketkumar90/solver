@@ -116,7 +116,13 @@ export function AnalyticsPage() {
 
   async function loadGa4Properties() {
     setBusy(true); setError('');
-    try { const r = await api.get(`/websites/${websiteId}/google/ga4/properties`); setGa4Props(r.data.properties || []); if (r.data.properties?.[0]) setPropertyId(r.data.properties[0].propertyId); }
+    try {
+      const r = await api.get(`/websites/${websiteId}/google/ga4/properties`);
+      const list = r.data.properties || [];
+      setGa4Props(list);
+      if (list[0]) setPropertyId(list[0].propertyId);
+      else setNotice('No GA4 properties found for this Google account. Paste your numeric Property ID manually.');
+    }
     catch (e) { setError(e.response?.data?.error || 'Could not fetch GA4 properties.'); } finally { setBusy(false); }
   }
 

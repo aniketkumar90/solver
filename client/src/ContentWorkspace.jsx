@@ -39,7 +39,7 @@ export default function ContentWorkspace({websiteId,readOnly=false}){
 
   async function loadConnections(){
     const r=await api.get(`/websites/${websiteId}/connections`);
-    const active=(r.data.items||[]).filter(c=>c.status!=='revoked');
+    const active=(r.data.items||[]).filter(c=>c.status!=='revoked'&&c.provider!=='google_gsc'&&c.provider!=='google_ga4');
     setConnections(active);
     setSelectedId(cur=>active.some(c=>c.integrationId===cur)?cur:active[0]?.integrationId||'');
   }
