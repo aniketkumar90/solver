@@ -297,7 +297,7 @@ function ensureJustifiedParagraphs(html = '') {
 
 function deterministicOptimizePost(item, gscQueries = []) {
   const now = new Date();
-  const currentYear = String(now.getUTCFullYear());
+  const currentYear = String(now.getUTCMonth() === 11 ? now.getUTCFullYear() + 1 : now.getUTCFullYear());
   const clean = s => refreshOutdatedContentDates(String(s || '').replace(/&#038;/g, '&'), now)
     .replace(/\s+/g, ' ')
     .trim();
@@ -480,7 +480,7 @@ export async function generateAiPostOptimization({
   const audit = auditRemotePost(normalizedItem);
   const cfg = getAiWriterConfig(env);
   const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
-  const currentYear = String(now.getUTCFullYear());
+  const currentYear = String(now.getUTCMonth() === 11 ? now.getUTCFullYear() + 1 : now.getUTCFullYear());
   const todayIso = now.toISOString();
   const [officialDates, googleQueries] = await Promise.all([
     fetchOfficialUniversityDates(item.content || '', httpClient, now),
@@ -900,7 +900,7 @@ export async function generateNewBlogPost({
   env = process.env
 }) {
   const now = new Date();
-  const currentYear = String(now.getUTCFullYear());
+  const currentYear = String(now.getUTCMonth() === 11 ? now.getUTCFullYear() + 1 : now.getUTCFullYear());
   const future = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
   const futureLabel = `${future.getUTCDate()} ${MONTH_LABELS[future.getUTCMonth()]} ${future.getUTCFullYear()}`;
   const effRules = { ...DEFAULT_AI_RULES, ...(aiRules || {}) };
