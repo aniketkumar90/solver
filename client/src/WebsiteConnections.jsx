@@ -24,6 +24,7 @@ export default function WebsiteConnections({websiteId,readOnly=false}){
   const [authMethod,setAuthMethod]=useState('bearer_token');
   const [credentialKeyName,setCredentialKeyName]=useState('primary');
   const [secretInput,setSecretInput]=useState('');
+  const [loading,setLoading]=useState(true);
   const [identityPath,setIdentityPath]=useState('/api/identity');
   const [pagesPath,setPagesPath]=useState('/api/pages');
   const [seoPath,setSeoPath]=useState('');
@@ -177,14 +178,18 @@ export default router;`;
   }
 
   async function loadBase(){
-    const [envRes,provRes]=await Promise.all([
-      api.get(`/websites/${websiteId}/environments`),
-      api.get('/connections/providers')
-    ]);
-    const active=(envRes.data.items||[]).filter(x=>x.status!=='removed');
-    setEnvironments(active);
-    setEnvironmentId(cur=>active.some(x=>x.environmentId===cur)?cur:active[0]?.environmentId||'');
-    setProviders(provRes.data.providers||[]);
+    try{
+      const [envRes,provRes]=await Promise.all([
+        api.get(`/websites/${websiteId}/environments`),
+        api.get('/connections/providers')
+      ]);
+      const active=(envRes.data.items||[]).filter(x=>x.status!=='removed');
+      setEnvironments(active);
+      setEnvironmentId(cur=>active.some(x=>x.environmentId===cur)?cur:active[0]?.environmentId||'');
+      setProviders(provRes.data.providers||[]);
+    }finally{
+      setLoading(false);
+    }
   }
 
   async function loadConnections(envId=environmentId){
@@ -286,6 +291,7 @@ export default router;`;
     }finally{setBusy(false);}
   }
 
+  if(loading)return <section className="panel"><p>Loading connections…</p></section>;
   return (
     <section className="panel">
       <div className="panel-heading">
