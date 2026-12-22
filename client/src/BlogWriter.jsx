@@ -110,6 +110,9 @@ export function CanvaPage() {
 export default function BlogWriter({ websiteId, readOnly = false }) {
   const [canvaStatus, setCanvaStatus] = useState({ configuredOnServer: false, connected: false, brandTemplateId: '' });
   const [canvaAccount, setCanvaAccount] = useState('default');
+  const [writerMode, setWriterMode] = useState('single');
+  const [bulkTopics, setBulkTopics] = useState('');
+  const [bulkProgress, setBulkProgress] = useState('');
   const [topic, setTopic] = useState('');
   const [category, setCategory] = useState('University');
   const [focusKeyword, setFocusKeyword] = useState('');
@@ -129,13 +132,49 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
       .then(r => {
         setCanvaStatus(r.data || {});
         if (r.data?.brandTemplateId) setBrandTemplateId(r.data.brandTemplateId);
+        if (!r.data?.connected) setGenerateCanvaImage(false);
       })
       .catch(() => {});
   }, [websiteId]);
 
   async function handleGenerate(e) {
     e.preventDefault();
-    if (readOnly || !topic.trim()) return;
+    if (readOnly) return;
+    if (writerMode === 'bulk') {
+      const lines = bulkTopics.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!lines.length) return;
+      setBusy('generate'); setError(''); setNotice(''); setWarning('');
+      let okCount = 0;
+      for (let i = 0; i < lines.length; i++) {
+        setBulkProgress(`Generating ${i + 1}/${lines.length}: ${lines[i]}…`);
+        try {
+          const r = await api.post(`/websites/${websiteId}/blog-writer/generate`, {
+            topic: lines[i],
+            category,
+            generateCanvaImage: generateCanvaImage && canvaStatus.connected && canvaAccount !== 'none',
+            brandTemplateId: brandTemplateId.trim() || undefined,
+            designId: designId.trim() || undefined
+          });
+          const gen = r.data?.draft;
+          const img = r.data?.featuredImageWebp || '';
+          if (gen && (afterGenerate === 'draft' || afterGenerate === 'publish')) {
+            await api.post(`/websites/${websiteId}/blog-writer/publish`, {
+              ...gen,
+              featuredImageWebp: img || undefined,
+              status: afterGenerate === 'publish' ? 'publish' : 'draft'
+            });
+          }
+          okCount += 1;
+        } catch (err) {
+          setError(err.response?.data?.error || `Failed on "${lines[i]}".`);
+        }
+      }
+      setBulkProgress('');
+      setNotice(`Bulk generation finished: ${okCount}/${lines.length} blogs processed.`);
+      setBusy('');
+      return;
+    }
+    if (!topic.trim()) return;
     setBusy('generate'); setError(''); setNotice(''); setWarning('');
     try {
       const r = await api.post(`/websites/${websiteId}/blog-writer/generate`, {
@@ -201,18 +240,50 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
           )}
         </div>
 
+        <div className="panel-actions" style={{ marginBottom: '12px' }}>
+          <button
+            type="button"
+            className={`btn btn-small ${writerMode === 'single' ? 'btn-dark' : 'btn-outline'}`}
+            onClick={() => setWriterMode('single')}
+          >
+            Single Blog (Manual)
+          </button>
+          <button
+            type="button"
+            className={`btn btn-small ${writerMode === 'bulk' ? 'btn-dark' : 'btn-outline'}`}
+            onClick={() => setWriterMode('bulk')}
+          >
+            Bulk Generate (Multiple)
+          </button>
+          {bulkProgress && <span style={{ fontSize: '13px', color: '#ea580c', fontWeight: 500 }}>{bulkProgress}</span>}
+        </div>
+
         <form onSubmit={handleGenerate} className="stack">
           <div className="form-grid">
-            <label>
-              Blog Topic / Title Idea
-              <input
-                required
-                disabled={readOnly}
-                value={topic}
-                onChange={e => setTopic(e.target.value)}
-                placeholder="e.g. IGNOU MBA Distance Education Admission 2026"
-              />
-            </label>
+            {writerMode === 'single' ? (
+              <label>
+                Blog Topic / Title Idea
+                <input
+                  required
+                  disabled={readOnly}
+                  value={topic}
+                  onChange={e => setTopic(e.target.value)}
+                  placeholder="e.g. IGNOU MBA Distance Education Admission 2027"
+                />
+              </label>
+            ) : (
+              <label style={{ gridColumn: '1 / -1' }}>
+                Bulk Topics (One topic per line)
+                <textarea
+                  required
+                  rows={5}
+                  disabled={readOnly}
+                  value={bulkTopics}
+                  onChange={e => setBulkTopics(e.target.value)}
+                  placeholder={'IGNOU MBA Distance Education Admission 2027\nAmity University Online BBA 2027\nNMIMS Distance MBA Fees 2027'}
+                />
+              </label>
+            )}
             <label>
               Category
               <select disabled={readOnly} value={category} onChange={e => setCategory(e.target.value)}>
