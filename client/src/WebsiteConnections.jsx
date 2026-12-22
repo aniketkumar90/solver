@@ -23,6 +23,7 @@ export default function WebsiteConnections({websiteId,readOnly=false}){
   const [baseUrl,setBaseUrl]=useState('');
   const [authMethod,setAuthMethod]=useState('bearer_token');
   const [credentialKeyName,setCredentialKeyName]=useState('primary');
+  const [secretInput,setSecretInput]=useState('');
   const [identityPath,setIdentityPath]=useState('/api/identity');
   const [pagesPath,setPagesPath]=useState('/api/pages');
   const [seoPath,setSeoPath]=useState('');
@@ -217,6 +218,15 @@ export default router;`;
           if(p&&p!=='/')solverPrefix=p;
         }catch{}
       }
+      if(secretInput.trim()&&authMethod!=='none'){
+        await api.post(`/websites/${websiteId}/credentials`,{
+          environmentId,
+          integrationKey:provider,
+          keyName:credentialKeyName||'primary',
+          credentialType:'api_token',
+          secret:secretInput.trim()
+        });
+      }
       const config=provider==='custom_graphql'
         ?{graphqlEndpoint,graphqlOperations:{identity:'query SolverIdentity { __typename }'}}
         :provider==='custom_rest'
@@ -380,6 +390,9 @@ export default router;`;
               <pre style={{margin:0,padding:'0.8rem',background:'#1b1d24',color:'#f4f6fb',borderRadius:'10px',fontSize:'0.76rem',overflowX:'auto',maxHeight:'230px'}}>{getConnectorSnippet(techTab)}</pre>
             </div>
           )}
+          <label>API Token / App Password (Optional — auto-saves to Vault)
+            <input type="password" value={secretInput} onChange={e=>setSecretInput(e.target.value)} placeholder="username:app_password or bearer token"/>
+          </label>
           <button className="btn btn-dark" disabled={busy||!environmentId}>{busy?'Saving…':'Add provider connection'}</button>
         </form>
       )}
