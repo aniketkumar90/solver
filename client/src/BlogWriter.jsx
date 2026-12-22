@@ -312,24 +312,28 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
                 <option value="none">No Canva Image</option>
               </select>
             </label>
-            <label>
-              Canva Brand Template ID
-              <input
-                disabled={readOnly}
-                value={brandTemplateId}
-                onChange={e => setBrandTemplateId(e.target.value)}
-                placeholder="e.g. EAG..."
-              />
-            </label>
-            <label>
-              Or Canva Design ID
-              <input
-                disabled={readOnly}
-                value={designId}
-                onChange={e => setDesignId(e.target.value)}
-                placeholder="Optional if Template ID is set"
-              />
-            </label>
+            {canvaStatus.connected && (
+              <>
+                <label>
+                  Canva Brand Template ID
+                  <input
+                    disabled={readOnly}
+                    value={brandTemplateId}
+                    onChange={e => setBrandTemplateId(e.target.value)}
+                    placeholder="e.g. EAG..."
+                  />
+                </label>
+                <label>
+                  Or Canva Design ID
+                  <input
+                    disabled={readOnly}
+                    value={designId}
+                    onChange={e => setDesignId(e.target.value)}
+                    placeholder="Optional if Template ID is set"
+                  />
+                </label>
+              </>
+            )}
             <label>
               After Generate
               <select disabled={readOnly} value={afterGenerate} onChange={e => setAfterGenerate(e.target.value)}>
@@ -338,15 +342,17 @@ export default function BlogWriter({ websiteId, readOnly = false }) {
                 <option value="publish">Auto Publish Live</option>
               </select>
             </label>
-            <label style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-              <input
-                type="checkbox"
-                disabled={readOnly}
-                checked={generateCanvaImage}
-                onChange={e => setGenerateCanvaImage(e.target.checked)}
-              />
-              <span>Generate Canva image &amp; convert to .webp</span>
-            </label>
+            {canvaStatus.connected && (
+              <label style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="checkbox"
+                  disabled={readOnly}
+                  checked={generateCanvaImage}
+                  onChange={e => setGenerateCanvaImage(e.target.checked)}
+                />
+                <span>Generate Canva image &amp; convert to .webp</span>
+              </label>
+            )}
           </div>
 
           {!readOnly && (
